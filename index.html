@@ -361,6 +361,10 @@ function draw(ctx, ex, p, k, v) {
   const { W, H, f } = v, cam = camera(v.yaw, v.pitch), s = f.s, pc = cam.p(f.c);
   const S = P => { const q = cam.p(P); return [(q[0] - pc[0]) * s + f.ox, (q[1] - pc[1]) * s + f.oy, q[2]]; };
   const J = solve(ex.pose(p, k));
+  // 3D athlete: pose her to this frame's joints (feet pinned if they are on the floor, else the hips),
+  // and let her real hand and foot positions place the equipment.
+  const D3 = window.Fig3D && v.three !== false;
+  if (D3) window.Fig3D.pose(J, Math.min(J.fa[1], J.fb[1]) < 14 ? "feet" : "pel");
   const Ls = (() => { const x = dot(LW, cam.Rs), y = -dot(LW, cam.Us), l = Math.hypot(x, y) || 1; return [x / l, y / l]; })();
   const items = [];
 
@@ -388,6 +392,11 @@ function draw(ctx, ex, p, k, v) {
   const dmin = Math.min(...bodyPts), dmax = Math.max(...bodyPts), br = d => 0.62 + 0.38 * Math.max(0, Math.min(1, (d - dmin) / (dmax - dmin + 1e-3)));
   const hl = new Set(v.muscle === false ? [] : ex.hl || []);
 
+  if (D3) {
+    const regions = [...hl].map(n => muscle(J, n)).filter(Boolean);
+    items.push({ z: S(J.pel)[2], d: () => { ctx.save(); ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+      window.Fig3D.render(ctx, { W, H, dpr: v.dpr, cam, c: f.c, s, ox: f.ox, oy: f.oy, hl, regions, p }); ctx.restore(); } });
+  } else {
   const cap = (A, B, r1, r2, red) => {
     const a = S(A), b = S(B), z = (a[2] + b[2]) / 2;
     items.push({ z, d: () => capsule(ctx, a, b, r1 * s, r2 * s, br(z), red, Ls) });
@@ -430,6 +439,7 @@ function draw(ctx, ex, p, k, v) {
       const p1 = S(add(M[0], mul(e1, M[3] * 1.3))), p2 = S(add(M[0], mul(e2, M[4] * 1.35)));
       items.push({ z: z + 0.5 + facing, d: () => patch(ctx, c, p1, p2, Math.min(1, facing * 2.2), Ls, v.dpr) });
     });
+  }
   }
 
   // props
@@ -915,6 +925,8 @@ let px = 0;
 cv.addEventListener("pointerdown", e => { dragging = true; px = e.clientX; cv.setPointerCapture(e.pointerId); $("hint").style.opacity = 0; });
 cv.addEventListener("pointermove", e => { if (!dragging) return; drag += (e.clientX - px) * 0.45; px = e.clientX; dirty = true; });
 ["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, () => { dragging = false; }));
+// When the 3D athlete has loaded, swap her in on the stage and the thumbnails.
+addEventListener("fig3d-ready", () => { dirty = true; paintThumbs($("body")); });
 
 // ---- Thumbnails ----
 const fits = {};
@@ -1220,6 +1232,10 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 }
 
 </script>
+<script>
+</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<script type="module" src="fig3d.js"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
