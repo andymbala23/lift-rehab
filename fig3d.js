@@ -353,6 +353,9 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
       const cl = B[M + 'Shoulder'], arm = B[M + 'Arm'], fore = B[M + 'ForeArm'], hand = B[M + 'Hand'], L = LEN[M];
       const want = V(J['t3' + n]), pole = V(J.epole[n]), flat = J.flat[n], hold = J.holds[n];
+      // The right hand takes hold of the left upper arm, just above her real elbow.
+      if (flat && flat.grab && M === 'Right') want.copy(wp(B.LeftForeArm)).lerp(wp(B.LeftArm), flat.grab).addScaledVector(V(flat.n).normalize(), -4.2);
+      if (flat && flat.cup) U.fAmt.value[HAND[hand.name].k] = flat.cup;
       const c0 = wp(arm).sub(wp(cl)).normalize(), u = want.clone().sub(wp(arm)).normalize(), up = u.dot(V(J.U)); if (up < 0) u.addScaledVector(V(J.U), -up);
       const c = c0.clone().addScaledVector(u, 0.28).addScaledVector(V(J.F), J.scap);
       aim(cl, arm, O, arr(c));
@@ -367,7 +370,7 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
         aim(fore, hand, arr(r.mid), arr(r.end));
         hand.quaternion.copy(rest.get(hand)); hand.updateMatrixWorld(true);
         let tw = 0;
-        if (flat) tw = layFlat(hand, fore, flat.n, flat.d);
+        if (flat) tw = layFlat(hand, fore, flat.n, flat.d || arr(r.end.clone().sub(r.mid)));      // no direction: in line with the forearm
         else if (hold) tw = curl(hand, fore, Array.isArray(hold) ? hold : null, J.palm[n]);
         tw += carry; const c2 = 0.8 * Math.sin(tw) * (1 - smooth(r.bend, 0.35, 0.8)), dc = c2 - carry;      // sin: no jump when the turn passes 180°
         const got = flat ? palmPoint(hand.name) : grip(hand, fore);
