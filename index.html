@@ -1189,7 +1189,7 @@ function cardioCard(own) { // the pink panel: on Home it links to the cardio scr
   const head = `<${T}>Cardio</${T}><br><span class="cn"><b>${m}</b> of ${g} min this week${m >= g ? " ★" : ""}</span>
     <span class="cg" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i style="--f:${Math.max(0, Math.min(100, (m / g * 10 - i) * 100)).toFixed(0)}%"></i>`).join("")}</span>`;
   return `<section class="cz" data-c="cardio">${glyph("cardio")}${own ? head : `<a href="#cardio">${head}</a>`}
-    <div class="row">${st.ci ? `<a class="btn alt" href="shortcuts://run-shortcut?name=Lift%20Cardio">1. Run Shortcut</a>` : ""}<button type="button" class="btn" data-cimp>${st.ci ? "2. Import" : "Import from Fitbit"}</button>${own ? `<button type="button" class="btn alt" data-cadd>+ Add</button>` : ""}</div></section>`;
+    <div class="row">${st.ci ? `<a class="btn alt" href="shortcuts://run-shortcut?name=Lift%20Cardio">1. Shortcut</a>` : ""}<button type="button" class="btn" data-cimp>${st.ci ? "2. Import" : "Import from Fitbit"}</button>${own ? `<button type="button" class="btn alt" data-cadd>+ Add</button>` : ""}</div></section>`;
 }
 function renderCardio() {
   bar("Cardio", true, ""); segs(null); paint("cardio");
