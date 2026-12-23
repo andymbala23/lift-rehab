@@ -1201,8 +1201,13 @@ function restore(file) {
   }).catch(() => toast("That file isn't a Lift & Rehab backup"));
 }
 function useAthlete(file) {
-  if (!window.Athlete) { toast("Still loading. Try again in a moment"); return; }
-  toast("Loading athlete…"); keep();
+  toast("Loading athlete…");
+  if (!window.Athlete) { // the 3D part is still starting: carry on as soon as it's ready
+    const go = () => { clearTimeout(late); useAthlete(file); };
+    const late = setTimeout(() => { removeEventListener("athlete-info", go); toast("The 3D athlete didn't load. Close the app fully, then open it again"); }, 20000);
+    addEventListener("athlete-info", go, { once: true }); return;
+  }
+  keep();
   (file ? window.Athlete.save(file) : window.Athlete.clear()).then(() => location.reload()).catch(e => toast(e instanceof Error && /\.glb|prepared/.test(e.message) ? e.message : "That file couldn't be saved here"));
 }
 function setUnit(u) {
@@ -1294,7 +1299,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js"></script>
+<script type="module" src="fig3d.js?v=13"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
