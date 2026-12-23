@@ -300,7 +300,14 @@ function solve(o) {
   const pt = x => typeof x === "string" ? J[x] : Array.isArray(x) ? (typeof x[0] === "string" ? P(x, 0) : x)
     : x && x.j ? add(J[x.j], x.o || [0, 0, 0]) : x && x.mid ? lrp(pt(x.mid[0]), pt(x.mid[1]), 0.5) : x;
   const ax = v => v && v.l ? L(...v.l) : v;
-  J.props = (o.props || []).map(q => ({ ...q, a: pt(q.a), b: pt(q.b), at: pt(q.at), axis: ax(q.axis), c3: pt(q.c3) }));
+  J.reprop = () => { J.props = (o.props || []).map(q => ({ ...q, a: pt(q.a), b: pt(q.b), at: pt(q.at), axis: ax(q.axis), c3: pt(q.c3) })); };
+  J.reprop();
+  const refs = (x, h) => x === h || !!(x && (x.j === h || (x.mid && x.mid.includes(h))));
+  J.holds = {};
+  ["ha", "hb"].forEach(h => (o.props || []).forEach(q => {
+    if (!(refs(q.at, h) || refs(q.a, h) || refs(q.b, h))) return;
+    J.holds[h[1]] = q.t === "db" ? ax(q.axis) : q.d3 && q.c !== "cable" ? sub(pt(q.b), pt(q.a)) : (J.holds[h[1]] || true);
+  }));
   return J;
 }
 
@@ -344,7 +351,11 @@ function points(J) {
 
 // Pose the 3D athlete to a solved frame (feet pinned if they are on the floor, else the hips);
 // J then holds her real joint positions.
-function body3d(J) { window.Fig3D.pose(J, Math.min(J.fa[1], J.fb[1]) < 14 ? "feet" : "pel"); return J; }
+function body3d(J, ex) {
+  if (ex && ex.grip) { J.holds.a = J.holds.a || [1, 0, 0]; J.holds.b = J.holds.b || [1, 0, 0]; }   // overhand on a bar
+  window.Fig3D.pose(J, ex && ex.pin || (Math.min(J.fa[1], J.fb[1]) < 14 ? "feet" : "pel"), ex && ex.grip);
+  J.reprop(); return J;
+}
 
 function fit(ex, yaw, pitch, W, H, pad) {
   const cam = camera(yaw, pitch), all = [];
@@ -357,7 +368,7 @@ function fit(ex, yaw, pitch, W, H, pad) {
   all.forEach(q => { const r = cam.p(q); x0 = Math.min(x0, r[0] - pc[0]); x1 = Math.max(x1, r[0] - pc[0]); y0 = Math.min(y0, r[1] - pc[1]); y1 = Math.max(y1, r[1] - pc[1]); });
   const s = Math.min((W - 2 * pad) / (x1 - x0 + 30), (H - 2 * pad) / (y1 - y0 + 30));
   // arc samples (world), for the glowing path: traced on the 3D athlete when she is loaded
-  const at3 = i => { const J = solve(ex.pose(i / 28, 0)); return window.Fig3D ? body3d(J) : J; };
+  const at3 = i => { const J = solve(ex.pose(i / 28, 0)); return window.Fig3D ? body3d(J, ex) : J; };
   const arc = (ex.arc || []).map(k => { const a = []; for (let i = 0; i <= 28; i++) a.push(at3(i)[k]); return a; });
   return { c, s, ox: W / 2 - s * (x0 + x1) / 2, oy: H / 2 - s * (y0 + y1) / 2 + 4, arc, ground: lrp([lo[0], 0, lo[2]], [hi[0], 0, hi[2]], 0.5), span: [hi[0] - lo[0], hi[2] - lo[2]] };
 }
@@ -369,7 +380,7 @@ function draw(ctx, ex, p, k, v) {
   // 3D athlete: pose her to this frame's joints (feet pinned if they are on the floor, else the hips),
   // and let her real hand and foot positions place the equipment.
   const D3 = window.Fig3D && v.three !== false;
-  if (D3) body3d(J);
+  if (D3) body3d(J, ex);
   const Ls = (() => { const x = dot(LW, cam.Rs), y = -dot(LW, cam.Us), l = Math.hypot(x, y) || 1; return [x / l, y / l]; })();
   const items = [];
 
@@ -400,7 +411,7 @@ function draw(ctx, ex, p, k, v) {
   if (D3) {
     const regions = [...hl].map(n => muscle(J, n)).filter(Boolean);
     items.push({ z: S(J.pel)[2], d: () => { ctx.save(); ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
-      window.Fig3D.render(ctx, { W, H, dpr: v.dpr, cam, c: f.c, s, ox: f.ox, oy: f.oy, hl, regions, p }); ctx.restore(); } });
+      window.Fig3D.render(ctx, { W, H, dpr: v.dpr, cam, c: f.c, s, ox: f.ox, oy: f.oy, hl, regions, p, bars: J.props.filter(q => q.d3), dbs: J.props.filter(q => q.t === "db") }); ctx.restore(); } });
   } else {
   const cap = (A, B, r1, r2, red) => {
     const a = S(A), b = S(B), z = (a[2] + b[2]) / 2;
@@ -449,6 +460,7 @@ function draw(ctx, ex, p, k, v) {
 
   // props
   J.props.forEach(q => {
+    if (D3 && (q.d3 || q.t === "db")) return;   // drawn in 3D with her, so her hands wrap round them
     if (q.t === "line") { const a = S(q.a), b = S(q.b); items.push({ z: (a[2] + b[2]) / 2 + (q.dz || 0), d: () => bar(ctx, a, b, (q.w || 4) * s, q.c || "iron") }); }
     else if (q.t === "band") { const a = S(q.a), b = S(q.b), L3 = len(sub(q.b, q.a)), sag = Math.max(0, 62 - L3) * 0.4, mid = S(add(lrp(q.a, q.b, 0.5), [0, -sag, 0]));
       items.push({ z: Math.max(a[2], b[2]) + 1, d: () => band(ctx, a, b, mid, Math.max(1.8, Math.min(4.6, 4.2 * 46 / Math.max(L3, 20))) * s) }); }
@@ -671,24 +683,24 @@ const EX = {
       arms: two(s => ({ h: ["sh", s * 8, m(-40, -18, p), m(-10, 24, p)], pole: [0, -1, -1] })),
       legs: [{ f: ["w", 9, ay, 0], pole: [0, 0, 1], toe: ay > 8.5 ? [0, -1, 0.35] : undefined }, { f: ["pw", -8, -58, -24], pole: [0, 0, 1], toe: [0, -0.6, -1] }] }; } },
   // Pull
-  pu: { name: "Pull-ups", cat: "Pull", target: "Lats and upper back", tp: "lift", cam: [200, 4], hl: ["lat_a", "lat_b"], arc: ["sha", "shb"],
+  pu: { name: "Pull-ups", cat: "Pull", target: "Lats and upper back", tp: "lift", cam: [200, 4], hl: ["lat_a", "lat_b"], arc: ["sha", "shb"], pin: "hands", grip: true,
     cue: "Shoulder-width or neutral grip. Start each rep by pulling your shoulders down. No kipping or shrugging.",
     pose: p => { const y = m(102, 138, p); return { pel: [0, y, -3], lean: m(-4, -10, p),
       arms: two(s => ({ h: ["w", s * 30, 206, 0], pole: [s, -0.6, 0.35] })),
       legs: two(s => ({ f: ["pw", s * 2, -74, -26], pole: [0, 0, 1], toe: [0, -0.6, -1] })),
-      props: [{ t: "line", a: [-64, 208, 0], b: [64, 208, 0], w: 4, c: "steel" }, post(-66, 0, 212), post(66, 0, 212)] }; } },
+      props: [{ t: "line", a: [-64, 206, 0], b: [64, 206, 0], w: 4, c: "steel", d3: true }, post(-66, 0, 212), post(66, 0, 212)] }; } },
   row: { name: "Single-arm DB row", cat: "Pull", target: "Lats and mid-back", tp: "lift", cam: [205, 18], hl: ["lat_a"], arc: ["ea"],
     cue: "Drive the elbow toward your hip. Don't let the shoulder roll forward at the bottom.",
     pose: p => ({ yaw: 90, lean: 76, pel: [0, 90, 0],
       arms: [{ h: ["shw", m(2, -12, p), m(-50, -18, p), 0], pole: { w: [-0.6, 1, -0.2] } }, { h: ["w", 52, 46, 15], pole: { w: [-1, 0, 0] } }],
       legs: [{ f: ["w", 4, 8, -11], pole: { w: [1, 0, 0] } }, { f: ["w", -14, 8, 12], pole: { w: [1, 0, 0] } }],
       props: [DB("ha", [1, 0, 0]), bench(30, 100, 46, 2, 30), { t: "line", a: [36, 0, 16], b: [36, 40, 16], w: 4, c: "iron" }, { t: "line", a: [94, 0, 16], b: [94, 40, 16], w: 4, c: "iron" }] }) },
-  lpd: { name: "Lat pulldown", cat: "Pull", target: "Lats", tp: "lift", cam: [200, 6], hl: ["lat_a", "lat_b"], arc: ["ha", "hb"],
+  lpd: { name: "Lat pulldown", cat: "Pull", target: "Lats", tp: "lift", cam: [200, 6], hl: ["lat_a", "lat_b"], arc: ["ha", "hb"], grip: true,
     cue: "Close or neutral grip, pull to your upper chest. Never behind the neck.",
     pose: p => { const y = m(156, 110, p), z = m(4, 7, p); return { pel: [0, 54, 0], lean: m(-4, -14, p),
       arms: two(s => ({ h: ["w", s * 34, y, z], pole: [s, -1, 0.25] })),
       legs: two(s => ({ f: ["fl", s * 13, 44, 0], pole: [0, 0, 1] })),
-      props: [{ t: "line", a: [0, 240, -4], b: [0, y + 2, z], w: 1.6, c: "cable" }, { t: "line", a: [-56, y, z], b: [56, y, z], w: 4, c: "steel" },
+      props: [{ t: "line", a: [0, 240, -4], b: { mid: ["ha", "hb"] }, w: 1.6, c: "cable", d3: true }, { t: "line", a: { j: "ha", o: [22, 0, 0] }, b: { j: "hb", o: [-22, 0, 0] }, w: 4, c: "steel", d3: true },
         bench(-20, 20, 50, -16, 16), { t: "line", a: [0, 0, 0], b: [0, 46, 0], w: 6, c: "post" }, { t: "line", a: [-22, 72, 30], b: [22, 72, 30], w: 9, c: "pad" }] }; } },
   fp: { name: "Rope face pull", cat: "Pull", target: "Rear shoulders and rotator cuff", tp: "lift", cam: [-140, 12], hl: ["cuff_a", "cuff_b", "rhom"], arc: ["ha", "hb"],
     cue: "Pull to your face and finish with hands beside your ears, rotating outward. Pause for a second.",
@@ -767,7 +779,7 @@ const EX = {
     pose: p => { const t = m(110, 4, p) * D; return { yaw: 90, lean: 10, pel: [0, 93, 0],
       arms: two(s => ({ h: ["sh", s * -4, -30 - 27 * Math.cos(t), 27 * Math.sin(t) + 4], pole: [0, -1, -0.6] })),
       legs: two(s => ({ f: ["fl", s * 10, 4], pole: [0, 0, 1] })),
-      props: [{ t: "line", a: [44, 212, 0], b: { mid: ["ha", "hb"] }, w: 1.6, c: "cable" }, { t: "line", a: "ha", b: "hb", w: 3, c: "iron" }, post(50, 0, 225)] }; } },
+      props: [{ t: "line", a: [44, 212, 0], b: { mid: ["ha", "hb"] }, w: 1.6, c: "cable", d3: true }, { t: "line", a: { j: "ha", o: [0, 0, -6] }, b: { j: "hb", o: [0, 0, 6] }, w: 3, c: "iron", d3: true }, post(50, 0, 225)] }; } },
   // Legs
   rdl: { name: "Romanian deadlift", cat: "Legs", target: "Hamstrings and glutes", tp: "hinge", cam: [40, 6], hl: ["th_a", "th_b", "glute"], arc: ["pel"],
     cue: "Soft knees, push your hips back and keep the bar close to your legs. Stop at mid-shin with a flat back.",

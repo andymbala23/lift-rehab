@@ -28,6 +28,17 @@ if (renderer) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
 
   const root = new THREE.Group(); scene.add(root);
+  // Bars she grips are drawn in 3D so her hands can wrap round them.
+  const steel = new THREE.MeshStandardMaterial({ color: 0xd5d9df, metalness: 0.9, roughness: 0.28 });
+  const bars = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24), steel); m.visible = false; scene.add(m); return m; });
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const iron = new THREE.MeshStandardMaterial({ color: 0x22345e, metalness: 0.55, roughness: 0.35 });
+  const dbs = Array.from({ length: 2 }, () => {
+    const g = new THREE.Group(), cyl = (r, h, y, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), m); c.position.y = y; g.add(c); };
+    cyl(1.3, 22, 0, steel);
+    [-1, 1].forEach(k => { cyl(7.4, 3, 8.5 * k, iron); cyl(6.2, 2.4, 11.2 * k, iron); });
+    g.visible = false; scene.add(g); return g;
+  });
   const B = {}, rest = new Map(), boneIndex = {};
   let mesh = null;
 
@@ -74,8 +85,10 @@ if (renderer) {
     });
     if (!mesh || !B.Hips) return;
     mesh.skeleton.bones.forEach((b, i) => { boneIndex[b.name] = i; });
+    root.updateMatrixWorld(true);
+    ['LeftHand', 'RightHand'].forEach(n => { B[n].userData.restInv = B[n].getWorldQuaternion(new THREE.Quaternion()).invert(); });
     ['Hips', 'Spine02', 'Spine01', 'Spine'].forEach(n => { if (boneIndex[n] !== undefined) U.torsoB.value[boneIndex[n]] = 1; });
-    window.Fig3D = { pose, render };
+    window.Fig3D = { pose, render, tune: (u, f) => { GU = u; GF = f; } };
     dispatchEvent(new Event('fig3d-ready'));
   }, undefined, () => { /* model failed to load: the canvas mannequin stays */ });
 
@@ -93,14 +106,40 @@ if (renderer) {
     bone.updateMatrixWorld(true);
   }
   const wp = b => b.getWorldPosition(new THREE.Vector3());
-  const grip = (hand, fore) => { const h = wp(hand); return h.clone().add(h.clone().sub(wp(fore)).normalize().multiplyScalar(0.075 * SCALE)); };
+    const CURL = 0.85, gripped = new Set(), PALM = new THREE.Vector3(0, -1, 0);   // palms face down in the rest pose
+  // Close the hand round a handle running along axisW (or just close it, if there is no handle direction).
+  // The forearm turns so the palm faces the handle, preferring palms toward `prefer` (e.g. forward on a bar).
+  function curl(hand, fore, axisW, prefer) {
+    const u = wp(hand).sub(wp(fore)).normalize();
+    hand.getWorldQuaternion(q1);
+    const n = PALM.clone().applyQuaternion(q1.clone().multiply(hand.userData.restInv)); n.sub(u.clone().multiplyScalar(n.dot(u))).normalize();
+    let a = axisW ? V(axisW) : null;
+    if (a) { a.sub(u.clone().multiplyScalar(a.dot(u))); if (a.lengthSq() < 1e-6) a = null; }
+    a = a ? a.normalize() : new THREE.Vector3().crossVectors(u, n).normalize();
+    const f = new THREE.Vector3().crossVectors(a, u);            // the way the palm will face
+    if (f.dot(prefer ? V(prefer) : n) < 0) { a.negate(); f.negate(); }
+    const tw = Math.atan2(new THREE.Vector3().crossVectors(n, f).dot(u), n.dot(f));
+    q3.setFromAxisAngle(u, tw); fore.getWorldQuaternion(q1); fore.parent.getWorldQuaternion(q2);
+    fore.quaternion.copy(q2.invert().multiply(q3.multiply(q1))); fore.updateMatrixWorld(true);
+    q3.setFromAxisAngle(a, CURL);
+    hand.getWorldQuaternion(q1); hand.parent.getWorldQuaternion(q2);
+    hand.quaternion.copy(q2.invert().multiply(q3.multiply(q1))); hand.updateMatrixWorld(true);
+    gripped.add(hand); hand.userData.f = f.clone().applyAxisAngle(a, CURL); hand.userData.u = u.clone().applyAxisAngle(a, CURL);
+  }
+  // Where the hand holds things: in the palm. A hooked hand holds the bar just above and in front of the wrist.
+  const grip = (hand, fore) => {
+    const h = wp(hand);
+    if (gripped.has(hand)) return h.add(hand.userData.u.clone().multiplyScalar(GU * SCALE)).add(hand.userData.f.clone().multiplyScalar(GF * SCALE));
+    return h.clone().add(h.clone().sub(wp(fore)).normalize().multiplyScalar(0.075 * SCALE));
+  };
+  let GU = 0.065, GF = 0.03;   // along the bent hand, then out from the palm
   const arr = v => [v.x, v.y, v.z];
   const basis = new THREE.Matrix4(), restHips = new THREE.Quaternion();
 
   // Pose her to the rig's joints, pin her to the rig's still point, then write her real joint
   // positions back into J so dumbbells, bars and bands are drawn where her hands and feet are.
-  function pose(J, anchor) {
-    rest.forEach((q, b) => b.quaternion.copy(q));
+  function pose(J, anchor, wrap) {
+    rest.forEach((q, b) => b.quaternion.copy(q)); gripped.clear();
     root.position.set(0, 0, 0); root.updateMatrixWorld(true);
     // Pelvis and torso orientation from the rig's frame (R = her left, U = up the spine, F = forward).
     basis.makeBasis(V(J.R), V(J.U), V(J.F));
@@ -115,6 +154,8 @@ if (renderer) {
     for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
       aim(B[M + 'Arm'], B[M + 'ForeArm'], J['sh' + n], J['e' + n]);
       aim(B[M + 'ForeArm'], B[M + 'Hand'], J['e' + n], J['h' + n]);
+      const hold = J.holds && J.holds[n];
+      if (hold) curl(B[M + 'Hand'], B[M + 'ForeArm'], Array.isArray(hold) ? hold : null, wrap ? J.F : null);
       aim(B[M + 'UpLeg'], B[M + 'Leg'], J['hip' + n], J['k' + n]);
       aim(B[M + 'Leg'], B[M + 'Foot'], J['k' + n], J['f' + n]);
       aim(B[M + 'Foot'], B[M + 'ToeBase'], J['f' + n], J['t' + n]);
@@ -166,6 +207,15 @@ if (renderer) {
     });
     U.rCount.value = rg.length;
     U.hlAmt.value = 0.25 + 0.75 * (view.p ?? 0.5);
+    bars.forEach((m, i) => {
+      const q = (view.bars || [])[i]; m.visible = !!q; if (!q) return;
+      const a = V(q.a), d = V(q.b).sub(a), L = d.length();
+      m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(yAxis, d.normalize()); m.scale.set(q.w / 2, L, q.w / 2);
+    });
+    dbs.forEach((g, i) => {
+      const q = (view.dbs || [])[i]; g.visible = !!q; if (!q) return;
+      g.position.copy(V(q.at)); g.quaternion.setFromUnitVectors(yAxis, V(q.axis).normalize());
+    });
     renderer.render(scene, camera);
     ctx.drawImage(renderer.domElement, 0, bufH - h, w, h, 0, 0, view.W, view.H);
   }
