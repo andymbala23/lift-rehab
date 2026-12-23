@@ -342,6 +342,10 @@ function points(J) {
   return pts;
 }
 
+// Pose the 3D athlete to a solved frame (feet pinned if they are on the floor, else the hips);
+// J then holds her real joint positions.
+function body3d(J) { window.Fig3D.pose(J, Math.min(J.fa[1], J.fb[1]) < 14 ? "feet" : "pel"); return J; }
+
 function fit(ex, yaw, pitch, W, H, pad) {
   const cam = camera(yaw, pitch), all = [];
   [0, 0.25, 0.5, 0.75, 1].forEach(p => points(solve(ex.pose(p, 0))).forEach(q => all.push(q)));
@@ -352,8 +356,9 @@ function fit(ex, yaw, pitch, W, H, pad) {
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
   all.forEach(q => { const r = cam.p(q); x0 = Math.min(x0, r[0] - pc[0]); x1 = Math.max(x1, r[0] - pc[0]); y0 = Math.min(y0, r[1] - pc[1]); y1 = Math.max(y1, r[1] - pc[1]); });
   const s = Math.min((W - 2 * pad) / (x1 - x0 + 30), (H - 2 * pad) / (y1 - y0 + 30));
-  // arc samples (world), for the glowing path
-  const arc = (ex.arc || []).map(k => { const a = []; for (let i = 0; i <= 28; i++) a.push(solve(ex.pose(i / 28, 0))[k]); return a; });
+  // arc samples (world), for the glowing path: traced on the 3D athlete when she is loaded
+  const at3 = i => { const J = solve(ex.pose(i / 28, 0)); return window.Fig3D ? body3d(J) : J; };
+  const arc = (ex.arc || []).map(k => { const a = []; for (let i = 0; i <= 28; i++) a.push(at3(i)[k]); return a; });
   return { c, s, ox: W / 2 - s * (x0 + x1) / 2, oy: H / 2 - s * (y0 + y1) / 2 + 4, arc, ground: lrp([lo[0], 0, lo[2]], [hi[0], 0, hi[2]], 0.5), span: [hi[0] - lo[0], hi[2] - lo[2]] };
 }
 
@@ -364,7 +369,7 @@ function draw(ctx, ex, p, k, v) {
   // 3D athlete: pose her to this frame's joints (feet pinned if they are on the floor, else the hips),
   // and let her real hand and foot positions place the equipment.
   const D3 = window.Fig3D && v.three !== false;
-  if (D3) window.Fig3D.pose(J, Math.min(J.fa[1], J.fb[1]) < 14 ? "feet" : "pel");
+  if (D3) body3d(J);
   const Ls = (() => { const x = dot(LW, cam.Rs), y = -dot(LW, cam.Us), l = Math.hypot(x, y) || 1; return [x / l, y / l]; })();
   const items = [];
 
@@ -926,7 +931,7 @@ cv.addEventListener("pointerdown", e => { dragging = true; px = e.clientX; cv.se
 cv.addEventListener("pointermove", e => { if (!dragging) return; drag += (e.clientX - px) * 0.45; px = e.clientX; dirty = true; });
 ["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, () => { dragging = false; }));
 // When the 3D athlete has loaded, swap her in on the stage and the thumbnails.
-addEventListener("fig3d-ready", () => { dirty = true; paintThumbs($("body")); });
+addEventListener("fig3d-ready", () => { fitC = null; dirty = true; paintThumbs($("body")); });
 
 // ---- Thumbnails ----
 const fits = {};
