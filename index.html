@@ -266,6 +266,7 @@ main{padding-block:24px 48px;display:flex;flex-direction:column;gap:34px}
 .how li::marker{font-weight:900}
 .how h3{font-size:26px;margin:20px 0 10px}
 .how code{font:inherit;font-weight:700;background:light-dark(#ececec,#2b2b2b);padding:1px 6px;-webkit-user-select:text;user-select:text}
+.how .btn{margin-top:8px}.how .rule{margin:4px 0 0}.lk{font-weight:700;text-decoration:underline;text-underline-offset:3px}.gk{align-items:flex-end;margin-top:14px}.gk .fl{flex:1 1 200px}.gk .btn{margin:0}
 .im{display:flex;align-items:center;gap:12px;border-bottom:2px solid var(--line);padding:8px 0;min-height:56px}
 .im input{width:26px;height:26px;flex:none;accent-color:var(--acc)}
 .im b{display:block;font-weight:800}.im small{display:block;color:var(--mute);font-size:14px;line-height:1.35}
@@ -1189,14 +1190,14 @@ function cardioCard(own) { // the pink panel: on Home it links to the cardio scr
   const head = `<${T}>Cardio</${T}><br><span class="cn"><b>${m}</b> of ${g} min this week${m >= g ? " ★" : ""}</span>
     <span class="cg" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i style="--f:${Math.max(0, Math.min(100, (m / g * 10 - i) * 100)).toFixed(0)}%"></i>`).join("")}</span>`;
   return `<section class="cz" data-c="cardio">${glyph("cardio")}${own ? head : `<a href="#cardio">${head}</a>`}
-    <div class="row">${st.ci ? `<a class="btn alt" href="shortcuts://run-shortcut?name=Lift%20Cardio">1. Shortcut</a>` : ""}<button type="button" class="btn" data-cimp>${st.ci ? "2. Import" : "Import from Fitbit"}</button>${own ? `<button type="button" class="btn alt" data-cadd>+ Add</button>` : ""}</div></section>`;
+    <div class="row">${auto.key ? `<button type="button" class="btn" data-gnow>Check now</button>` : `${st.ci ? `<a class="btn alt" href="shortcuts://run-shortcut?name=Lift%20Cardio">1. Shortcut</a>` : ""}<button type="button" class="btn" data-cimp>${st.ci ? "2. Import" : "Import from Fitbit"}</button>`}${own ? `<button type="button" class="btn alt" data-cadd>+ Add</button>` : ""}</div></section>`;
 }
 function renderCardio() {
   bar("Cardio", true, ""); segs(null); paint("cardio");
   const wk = Array.from({ length: 8 }, (_, i) => { const ds = weekDays(i - 7); return { d: ds[0], n: cardioMin(ds) }; });
   const step = [30, 60, 100, 200, 300, 500, 1000, 2000].find(v => v * 1.02 >= Math.max(st.cg, ...wk.map(w => w.n))) || Math.max(...wk.map(w => w.n)), pc = v => v / (step * 1.12) * 100;
   const es = st.h.filter(x => x.s === "cardio").sort((a, b) => (a.at || a.d) < (b.at || b.d) ? 1 : -1), any = es.length;
-  $("body").innerHTML = cardioCard(true)
+  $("body").innerHTML = cardioCard(true) + (auto.key && auto.err ? `<p class="warn">${esc(auto.err)}.</p>` : "")
     + (any ? `<section><div class="sh"><h2>Last 8 weeks</h2><span>Minutes per week</span></div>
       <div class="cw" role="group" aria-label="Cardio minutes per week">${wk.map((w, i) => `<button type="button" data-cw="${esc(`Week of ${short(w.d)}: ${w.n} min`)}" aria-pressed="false" aria-label="${esc(`Week of ${short(w.d)}: ${w.n} minutes`)}"><i style="height:${pc(w.n)}%"></i>${i === 7 && w.n ? `<b style="bottom:calc(${pc(w.n)}% + 2px)">${w.n}</b>` : ""}</button>`).join("")}<span class="gl2" style="bottom:${pc(st.cg)}%"><span>Goal ${st.cg}</span></span></div>
       <div class="cx" aria-hidden="true">${wk.map((w, i) => `<span>${i === 7 ? "Now" : i % 2 ? esc(short(w.d)) : ""}</span>`).join("")}</div><p id="cpv" aria-live="polite">Tap a bar for its total</p></section>
@@ -1204,7 +1205,9 @@ function renderCardio() {
       : `<p class="rule">No cardio logged yet. Import it from your Fitbit with the setup below, or tap <b>+ Add</b> to log it by hand.</p>`)
     + `<section class="days"><div class="sh"><h2>Goal and units</h2></div><div class="setr"><button type="button" class="ib" data-cg="-10" aria-label="Lower the goal">−</button><b>${st.cg} min a week</b><button type="button" class="ib" data-cg="10" aria-label="Raise the goal">+</button></div>
       <div class="setr"><span>Distance</span><span class="unit" role="group" aria-label="Distance units">${["mi", "km"].map(u => `<button type="button" data-du="${u}" aria-pressed="${st.du === u}">${u}</button>`).join("")}</span></div></section>
-    <details class="how"${any ? "" : " open"}><summary>Set up the Fitbit import</summary>
+    <div>${auto.key ? "" : HOWTO(any)}${autoHow()}</div>`;
+}
+const HOWTO = any => `<details class="how"${any ? "" : " open"}><summary>Set up the Fitbit import</summary>
       <h3>Once: turn on syncing</h3><ol><li>Open <b>Google Health</b>. Go to <b>Connections › Apps and services › Apple Health</b> and turn it on.</li><li>Open Apple's <b>Health</b> app and check that a recent Fitbit workout shows up there.</li></ol>
       <h3>Once: make the Shortcut</h3><ol><li>Install <b>Actions</b> by Sindre Sorhus from the App Store. It lets Shortcuts read workouts.</li>
         <li>Open <b>Shortcuts</b>, tap <b>+</b> and name the new shortcut <code>Lift Cardio</code></li>
@@ -1214,7 +1217,6 @@ function renderCardio() {
         <li>After <b>End Repeat</b>, add <b>Combine Text</b> with <b>New Lines</b>, using <b>Repeat Results</b>.</li>
         <li>Add <b>Copy to Clipboard</b>. Run it once and allow it to read your workouts.</li></ol>
       <h3>After each workout</h3><ol><li>Open Google Health so your Fitbit syncs.</li><li>Run <b>Lift Cardio</b>.</li><li>Come back here, tap <b>Import</b>, then <b>Paste</b> if your iPhone asks. You choose what to save.</li></ol></details>`;
-}
 
 // Reads what the Shortcut copied: one workout per line, "type; start; end; distance; calories; heart rate". Anything can be missing.
 const HK = { 13: "Cycling", 16: "Elliptical", 20: "Functional Strength Training", 24: "Hiking", 35: "Rowing", 37: "Running", 44: "Stair Climbing", 46: "Swimming", 50: "Traditional Strength Training", 52: "Walking", 57: "Yoga", 59: "Core Training", 63: "High Intensity Interval Training", 73: "Mixed Cardio" };
@@ -1257,21 +1259,69 @@ const ckey = x => x.at + " " + (x.orig || x.name);
 function openImport(text, all) {
   const got = readCardio(text), have = new Set(st.h.filter(x => x.at).map(ckey)), skip = new Set(st.cx);
   const fresh = got.filter(x => !have.has(ckey(x))), rows = fresh.filter(x => all || !skip.has(ckey(x))), hid = fresh.length - rows.length;
-  rows.forEach(x => { const m = st.h.find(y => y.s === "cardio" && !y.at && y.d === x.d && y.name === x.name && Math.abs((y.min || 0) - (x.min || 0)) <= 10); x.dup = !!m; });
+  rows.forEach(x => { x.dup = looksAdded(x); });
   D = { mode: "import", rows, text };
   const line = x => `<label class="im"><input type="checkbox"${x.lift || x.dup ? "" : " checked"}><span><b>${esc(x.name)}${x.min ? ` · ${x.min} min` : ""}</b><small>${esc([`${day(x.d)}, ${new Date(x.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`, ...cardioTxt(x)].join(" · "))}</small>${x.dup ? "<small>Looks like one you added by hand</small>" : x.lift ? "<small>Not cardio, so it's left out unless you tick it</small>" : x.guess ? `<small>Distance came without a unit. Read as ${x.du}</small>` : ""}</span></label>`;
   $("dlg").innerHTML = `<form method="dialog" class="dl" data-c="cardio"><h2 id="dlh">Import cardio</h2>
     ${rows.length ? `<p class="dm">${rows.length} new${got.length - fresh.length ? ` · ${got.length - fresh.length} already in your log` : ""}</p><div>${rows.map(line).join("")}</div>`
       : got.length ? `<p class="dm">Nothing new. ${hid ? "You left the rest out before." : "Everything here is already in your log."}</p>`
-      : `<p class="dm">${text ? "No workouts found in what was copied. " : ""}Run your <b>Lift Cardio</b> Shortcut, then paste the result here.</p><label class="fl">Copied workouts <textarea id="cpt" rows="5" placeholder="Running; Dec 23, 2026 at 7:30 AM; …"></textarea></label>`}
+      : `<p class="dm">${text ? "No workouts found in what was copied. " : ""}Run your <b>Lift Cardio</b> Shortcut, then paste the result here.</p><label class="fl">Copied workouts <textarea id="cpt" rows="5" placeholder="Running; Dec 23, 2026 at 7:30 AM; …">${esc(text || "")}</textarea></label>`}
     <div class="dla">${hid ? `<button type="button" class="btn" data-dl="hid">Show ${hid} left out</button>` : ""}<span style="flex:1"></span><button type="button" class="btn" data-dl="cancel">${got.length && !rows.length ? "Close" : "Cancel"}</button>${rows.length ? `<button type="button" class="btn go" data-dl="take">Save ticked</button>` : got.length ? "" : `<button type="button" class="btn go" data-dl="chk">Check</button>`}</div></form>`;
   if (!$("dlg").open) $("dlg").showModal();
+}
+const addCardio = x => st.h.push({ id: uid(), s: "cardio", name: x.name, orig: x.name, d: x.d, at: x.at, min: x.min, dist: x.dist, du: x.du, kcal: x.kcal, hr: x.hr, pain: null, rpe: null, note: "" });
+const looksAdded = x => st.h.some(y => y.s === "cardio" && !y.at && y.d === x.d && y.name === x.name && Math.abs((y.min || 0) - (x.min || 0)) <= 10);
+
+// ---- Automatic import ----
+// The iPhone Shortcut writes recent workouts into one issue of a private GitHub repository, and this reads them back.
+// The key that opens it stays on this device, apart from the log, so it is never in a backup.
+const BOX = "https://api.github.com/repos/andymbala23/lift-rehab-data/issues/1", GKEY = "lift-rehab-gh";
+let auto = { key: "", at: 0, sent: "", err: "", body: "" };
+try { auto.key = localStorage.getItem(GKEY) || ""; } catch (e) {}
+const readBox = key => fetch(BOX, { cache: "no-store", headers: { Authorization: "Bearer " + key, Accept: "application/vnd.github+json" } }).then(res => { if (!res.ok) throw Object.assign(new Error("box"), { code: res.status }); return res.json(); });
+const boxErr = e => e.code === 401 ? "The key has expired or isn't right. Make a new one and connect again" : e.code === 403 || e.code === 404 ? "The key can't open lift-rehab-data. Check its repository and that Issues is set to Read and write" : "";
+function autoSync(force) {
+  if (!auto.key || auto.busy || (!force && Date.now() - auto.at < 60000)) return;
+  auto.busy = true;
+  readBox(auto.key).then(j => {
+    auto.err = ""; auto.at = Date.now(); auto.body = String(j.body || ""); auto.sent = j.updated_at || "";
+    const have = new Set(st.h.filter(x => x.at).map(ckey)), skip = new Set(st.cx), before = cardioMin(weekDays(0)), got = readCardio(auto.body);
+    const add = got.filter(x => !x.lift && !have.has(ckey(x)) && !skip.has(ckey(x)) && !looksAdded(x));
+    auto.got = got.length; add.forEach(addCardio);
+    if (add.length) { keep(); save(); }
+    const calm = !window.liftBusy();
+    if (calm && (view.name === "cardio" || add.length)) { const y = scrollY; render(); scrollTo(0, y); }
+    if (add.length && !(calm && goalHit(before, cardioMin(weekDays(0))))) toast(`${add.length} workout${add.length === 1 ? "" : "s"} added from your Fitbit`);
+    else if (force && !add.length) toast(got.length ? "Nothing new" : "No workouts have arrived yet");
+  }).catch(e => { auto.err = boxErr(e); auto.at = Date.now(); if (view.name === "cardio" && !window.liftBusy()) render(); if (force) toast(auto.err || "Couldn't check. Are you online?"); }).finally(() => { auto.busy = false; });
+}
+function connectBox() {
+  const key = $("ghk").value.trim().replace(/^Bearer\s+/i, ""); if (!/^[A-Za-z0-9_]{20,255}$/.test(key)) { toast("That doesn't look like a GitHub key"); return; }
+  toast("Connecting…");
+  readBox(key).then(() => { auto.key = key; auto.at = 0; try { localStorage.setItem(GKEY, key); } catch (e) {} keep(); render(); toast("Connected"); autoSync(); }).catch(e => toast(boxErr(e) || "Couldn't connect. Are you online?"));
+}
+const copyText = (t, msg) => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(msg), () => toast("Couldn't copy that here"));
+function autoHow() {
+  const on = !!auto.key, was = $("autoh"), open = was ? was.open : !on && st.ci; // stays open while you go back and forth to Shortcuts
+  return `<details class="how"${open ? " open" : ""} id="autoh"><summary>${on ? "Automatic import is on" : "Make it automatic"}</summary>
+    ${on ? `<div class="setr"><button type="button" class="btn" data-gsee>See what arrived</button><button type="button" class="btn" data-goff>Turn off</button><p>${auto.sent && auto.got ? `Your iPhone last sent workouts ${esc(new Date(auto.sent).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }))}.` : "Nothing has arrived from your iPhone yet. Finish steps 2 and 3."}</p></div>`
+      : `<p class="rule">Your iPhone sends each workout to your private GitHub repository, <b>lift-rehab-data</b>, and this app picks it up. Get <b>Lift Cardio</b> working by hand first.</p>`}
+    <h3>1. Make a key</h3><ol><li>Open <a class="lk" href="https://github.com/settings/personal-access-tokens/new?name=Lift%20Cardio&description=Lets%20my%20iPhone%20save%20workouts&expires_in=365&issues=write" target="_blank" rel="noopener">GitHub's key page</a> and sign in.</li>
+      <li>Under <b>Repository access</b>, pick <b>Only select repositories</b> and choose <b>lift-rehab-data</b>.</li><li>Under <b>Permissions</b>, make sure <b>Issues</b> is set to <b>Read and write</b>.</li><li>Tap <b>Generate token</b> and copy it. It opens only that one repository.</li></ol>
+      <form class="setr gk" id="ghf"><label class="fl">Paste the key here <input id="ghk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></label><button class="btn go">${on ? "Replace" : "Connect"}</button></form>
+    <h3>2. Change the Shortcut</h3><ol><li>Open <b>Lift Cardio</b> and delete <b>Copy to Clipboard</b>, or it would replace whatever you had copied.</li>
+      <li>In its place add <b>Get Contents of URL</b> and paste the address.<br><button type="button" class="btn" data-gurl>Copy address</button></li>
+      <li>Open its options. Set <b>Method</b> to <b>PATCH</b>.</li>
+      <li>Add a <b>Header</b>. The name is <code>Authorization</code>. For the value, paste this.<br><button type="button" class="btn" data-ghead${on ? "" : " disabled"}>${on ? "Copy header value" : "Connect the key first"}</button></li>
+      <li>Set <b>Request Body</b> to <b>JSON</b>. Add a <b>Text</b> field named <code>body</code> with <b>Combined Text</b> as its value.</li>
+      <li>Run it once and allow it to connect. Then come back and tap <b>Check now</b>.</li></ol>
+    <h3>3. Let it run by itself</h3><ol><li>In <b>Shortcuts</b>, open <b>Automation</b>, tap <b>+</b> and choose <b>App</b>.</li><li>Pick an app you open every day, and <b>Is Opened</b>.</li><li>Choose <b>Run Immediately</b>, then pick <b>Lift Cardio</b>.</li></ol>
+    <p class="rule">It runs when you open an app because a locked iPhone won't share health data.</p></details>`;
 }
 function takeImport() {
   const on = [...$("dlg").querySelectorAll(".im input")].map(b => b.checked), before = cardioMin(weekDays(0)); let n = 0;
   D.rows.forEach((x, i) => { const k = ckey(x); if (!on[i]) { if (!st.cx.includes(k)) st.cx.push(k); return; }
-    st.cx = st.cx.filter(y => y !== k); n++;
-    st.h.push({ id: uid(), s: "cardio", name: x.name, orig: x.name, d: x.d, at: x.at, min: x.min, dist: x.dist, du: x.du, kcal: x.kcal, hr: x.hr, pain: null, rpe: null, note: "" }); });
+    st.cx = st.cx.filter(y => y !== k); n++; addCardio(x); });
   st.cx = st.cx.slice(-300); st.ci = 1; keep(); save(); $("dlg").close(); render();
   if (!goalHit(before, cardioMin(weekDays(0)))) toast(n ? `${n} workout${n === 1 ? "" : "s"} added` : "Nothing added");
 }
@@ -1422,7 +1472,7 @@ function dlgClick(t) {
   if (a === "chk") { openImport($("cpt").value); return; }
   if (a === "hid") { openImport(D.text, true); return; }
   if (a === "cancel") { $("dlg").close(); return; }
-  if (a === "del") { if (!confirm("Delete this log entry?")) return; st.h = st.h.filter(x => x.id !== D.id); save(); $("dlg").close(); toast("Entry deleted"); render(); return; }
+  if (a === "del") { if (!confirm("Delete this log entry?")) return; const gone = st.h.find(x => x.id === D.id); if (gone && gone.at) st.cx = [...st.cx, ckey(gone)].slice(-300); st.h = st.h.filter(x => x.id !== D.id); save(); $("dlg").close(); toast("Entry deleted"); render(); return; }
   const d = $("dd").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { $("dd").focus(); return; }
   const note = $("dt").value.trim(), base = { d, pain: D.pain, rpe: D.rpe, note };
   if (D.mode === "finish") {
@@ -1499,12 +1549,17 @@ document.addEventListener("click", ev => {
   const t = ev.target.closest("button,a"); if (!t) return;
   if (t.closest("#dlg")) { dlgClick(t); return; }
   if (t.dataset.cimp !== undefined) { importCardio(); return; }
+  if (t.dataset.gnow !== undefined) { autoSync(true); return; }
   if (t.dataset.cadd !== undefined) { openLog({ mode: "add", d: today(), s: "cardio" }); return; }
   if (view.name === "cardio") {
     if (t.dataset.ed) { openLog({ mode: "edit", id: t.dataset.ed }); return; }
     if (t.dataset.cw) { document.querySelectorAll("[data-cw]").forEach(b => b.setAttribute("aria-pressed", b === t)); $("cpv").textContent = t.dataset.cw; return; }
     if (t.dataset.cg) { st.cg = Math.max(10, Math.min(1000, st.cg + +t.dataset.cg)); save(); render(); return; }
     if (t.dataset.du) { st.du = t.dataset.du; save(); render(); return; }
+    if (t.dataset.gurl !== undefined) { copyText(BOX, "Address copied"); return; }
+    if (t.dataset.ghead !== undefined) { copyText("Bearer " + auto.key, "Header value copied"); return; }
+    if (t.dataset.gsee !== undefined) { openImport(auto.body, true); return; }
+    if (t.dataset.goff !== undefined) { if (confirm("Turn off automatic import? Your log stays as it is. To cancel the key too, delete it on GitHub.")) { auto = { key: "", at: 0, sent: "", err: "", body: "" }; try { localStorage.removeItem(GKEY); } catch (e) {} render(); toast("Automatic import is off"); } return; }
     if (t.dataset.call !== undefined) { view.all = true; render(); return; }
   }
   if (t.dataset.plus !== undefined) { openLog({ mode: "add", d: today(), s: upNext() }); return; }
@@ -1559,12 +1614,14 @@ document.addEventListener("input", ev => {
   if (ev.target.id === "wt" && view.name === "session") { const it = ITEMS[view.key][st.cur[view.key] || 0]; st.w[it.id] = ev.target.value; save(); }
   if (ev.target.id === "rp" && view.name === "session") { const it = ITEMS[view.key][st.cur[view.key] || 0]; st.r[it.id] = ev.target.value; save(); }
 });
+document.addEventListener("submit", ev => { if (ev.target.id === "ghf") { ev.preventDefault(); connectBox(); } });
 addEventListener("hashchange", route);
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => paintThumbs($("body")), 200); });
 
 // Lets the updater wait until you're not mid-workout or filling in the log form.
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") autoSync(); });
 window.liftBusy = () => view.name === "session" || $("dlg").open;
-function boot(d) { if (d && d.c) { st = Object.assign(st, d); fixState(); } route(); }
+function boot(d) { if (d && d.c) { st = Object.assign(st, d); fixState(); } route(); autoSync(); }
 window.claude?.hot?.snapshot?.(() => st);
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 }
@@ -1573,7 +1630,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=17"></script>
+<script type="module" src="fig3d.js?v=18"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
