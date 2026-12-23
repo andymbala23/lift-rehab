@@ -293,7 +293,8 @@ function solve(o) {
     J["e" + n] = E; J["h" + n] = H; J.epole[n] = pole(A.pole); J["t3" + n] = P(A.h, i);
     // For the 3D athlete: a palm pressed flat on something ({n: way the palm faces, d: way the fingers point}),
     // a fist round a handle that isn't in props, or a palm direction for a fist.
-    if (A.flat) J.flat[n] = { n: A.flat, d: A.dir || [0, 1, 0] };
+    // cup: how far the fingers curl (0 flat, 1 fist). dir null: the hand carries on in line with the forearm.
+    if (A.flat) J.flat[n] = { n: A.flat, d: A.dir === null ? null : A.dir || [0, 1, 0], cup: A.cup || 0, grab: A.grab };
     if (A.hold) J.holds[n] = A.hold.l ? L(...A.hold.l) : A.hold;
     if (A.palm) J.palm[n] = A.palm.l ? L(...A.palm.l) : A.palm;
     const G = Object.assign({ f: ["fl", s * 10, 1], pole: [0, 0, 1] }, (o.legs || [])[i]);
@@ -752,8 +753,8 @@ const EX = {
   xb: { name: "Cross-body stretch", cat: "Stretch", target: "Back of the shoulder", tp: "str", cam: [30, 10], hl: ["cuff_a", "delt_a"], arc: [],
     cue: "Pull the arm across your chest at shoulder height. Feel it in the back of the shoulder.",
     pose: p => { const f = m(28, 52, p) * D, e = [-Math.sin(f), 0.06, Math.cos(f)], n = [Math.cos(f), 0, Math.sin(f)];
-      return { scap: 0.18, arms: [{ h: ["sha", ...mul(e, 56)], pole: [0, -0.3, -1] },
-        { h: ["sha", ...add(mul(e, 29), mul(n, 5))], flat: mul(n, -1), dir: [0.35, 0.9, 0], pole: [-0.6, -1, 0.1] }] }; } },
+      return { scap: 0.18, arms: [{ h: ["sha", ...mul(e, 58)], flat: [-n[0], -0.5, -n[2]], dir: null, cup: 0.07, pole: [n[0], -0.8, n[2]] },
+        { h: ["sha", ...add(mul(e, 24), mul(n, 5))], grab: 0.12, flat: mul(n, -1), dir: [0.3, 0.95, 0], cup: 0.3, pole: [-0.5, -1, 0.1] }] }; } },
   sl: { name: "Sleeper stretch", cat: "Stretch", target: "Back of the shoulder capsule", tp: "str", cam: [10, 45], hl: ["delt_b"], arc: [],
     cue: "Lie on your side, bottom elbow at 90° in front of you. Gently press the forearm toward the floor. Ease off if it pinches.",
     pose: p => { const t = m(0, 58, p) * D, E = [-25, 5, 24], d = [Math.sin(t), Math.cos(t), 0], n = [Math.cos(t), -Math.sin(t), 0];
@@ -769,7 +770,7 @@ const EX = {
   lat: { name: "Lat stretch", cat: "Stretch", target: "Lats", tp: "str", cam: [35, 8], hl: ["lat_a", "lat_b"], arc: [],
     cue: "Hold a rack or post at hip height and sit your hips back, letting the side of your back lengthen.",
     pose: p => ({ yaw: 90, pel: [m(12, -10, p), m(92, 74, p), 0], lean: m(42, 72, p),
-      arms: two(s => ({ h: ["w", 88, 102 + 5 * s, 0], hold: [0, 1, 0], palm: [0, 0, s], pole: { w: [0, -1, -s] } })),
+      arms: two(s => ({ h: ["w", 88, 102 + 5 * s, 0], hold: [0, 1, 0], palm: [0, 0, s], pole: { w: [0, m(-1, 0, p), -s] } })),
       legs: two(s => ({ f: ["w", 30, 8, -10 * s], pole: { w: [1, 0, 0] } })), props: [post(88, 0, 200, 4)] }) },
   // Push
   ibp: { name: "Incline DB press", cat: "Push", target: "Upper chest and front shoulders", tp: "press", palms: "in", cam: [42, 16], hl: ["pec_a", "pec_b"], arc: ["ha", "hb"],
@@ -794,7 +795,7 @@ const EX = {
   sp: { name: "Neutral-grip DB shoulder press", cat: "Push", target: "Shoulders", tp: "press", palms: "in", cam: [28, 6], hl: ["delt_a", "delt_b"], arc: ["ha", "hb"],
     cue: "Seated, palms facing each other, elbows slightly forward. Press straight up without arching your back.",
     pose: p => ({ pel: [0, 54, 0],
-      arms: two(s => ({ h: ["sh", s * m(12, 5, p), m(6, 60, p), m(12, 3, p)], pole: [s * 0.35, -1, 0.5] })),
+      arms: two(s => ({ h: ["sh", s * m(12, 5, p), m(6, 60, p), m(12, 3, p)], pole: [s * m(0.35, 1, p), -1, m(0.5, 0, p)] })),
       legs: two(s => ({ f: ["fl", s * 16, 42, 0], pole: [0, 0, 1] })),
       props: [DB("ha", { l: [0, 0, 1] }), DB("hb", { l: [0, 0, 1] }), { t: "line", a: ["pel", 0, -4, -18], b: ["pel", 0, 60, -18], w: 15, c: "pad", dz: -30, wide: 28, face: { l: [0, 0, 1] } },
         bench(-17, 17, 43, -18, 14), { t: "line", a: [0, 0, 0], b: [0, 38, 0], w: 6, c: "post", dz: -20 }] }) },
