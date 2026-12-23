@@ -122,9 +122,9 @@ float fTheta(int i) {
 vec3 fCurlP(vec3 p, int i, float k) {
   vec3 q = p - fO[i]; float s = dot(q, fD[i]), h = dot(q, fN[i]);
   if (s <= fK.x || k <= 0.0) return p;
-  float th = min((s - fK.x) / fK.z, fK.w) * k, r = fK.y - h;
+  float th = min((s - fK.x) / fK.z, fK.w) * k, c = fK.y + fK.z * (1.0 / k - 1.0), r = c - h;   // a looser curl is a wider arc, so fingers keep their length
   vec3 rest = q - s * fD[i] - h * fN[i];
-  return fO[i] + rest + (fK.x + r * sin(th)) * fD[i] + (fK.y - r * cos(th)) * fN[i];
+  return fO[i] + rest + (fK.x + r * sin(th)) * fD[i] + (c - r * cos(th)) * fN[i];
 }
 vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
   vec3 q = p - fO[i]; float s = dot(q, fD[i]);
