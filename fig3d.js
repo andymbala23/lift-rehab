@@ -10,6 +10,28 @@ const SCALE = 108;                       // model metres -> rig units (the rig i
 const RED = new THREE.Color('#e2382c');
 const MAXR = 6;                          // torso muscle regions per exercise
 
+// Your own athlete: a prepared .glb kept only on this device (IndexedDB). It is never uploaded anywhere.
+const NEED = ['Hips', 'Spine02', 'Spine01', 'Spine', 'neck', 'Head'].concat(...['Left', 'Right'].map(s => ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase'].map(b => s + b)));
+const db = (mode, fn) => new Promise((ok, no) => {
+  const o = indexedDB.open('lift-rehab-athlete', 1); o.onerror = () => no(o.error);
+  o.onupgradeneeded = () => o.result.createObjectStore('f');
+  o.onsuccess = () => { const d = o.result, t = d.transaction('f', mode), r = fn(t.objectStore('f')); t.oncomplete = () => { d.close(); ok(r.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; };
+});
+const own = await db('readonly', s => s.get('glb')).catch(() => null);
+window.Athlete = {
+  own: own ? own.name : null,
+  async save(file) {
+    const buf = await file.arrayBuffer(), v = new DataView(buf);
+    if (buf.byteLength < 20 || v.getUint32(0, true) !== 0x46546C67) throw new Error("That isn't a .glb file");
+    const j = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, v.getUint32(12, true))));
+    const has = new Set((j.nodes || []).map(n => n.name)), skinned = (j.nodes || []).filter(n => n.skin !== undefined && n.mesh !== undefined);
+    if (NEED.some(n => !has.has(n)) || skinned.length !== 1 || j.meshes[skinned[0].mesh].primitives.length !== 1) throw new Error("That athlete isn't prepared for this app yet");
+    await db('readwrite', s => s.put({ name: file.name.replace(/\.glb$/i, ''), buf }, 'glb'));
+  },
+  clear: () => db('readwrite', s => s.delete('glb')),
+};
+dispatchEvent(new Event('athlete-info'));
+
 let renderer = null;
 try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch (e) {}
 
@@ -100,13 +122,15 @@ if (renderer) {
     fN: { value: [new THREE.Vector3(), new THREE.Vector3()] }, fK: { value: new THREE.Vector4() }, fAmt: { value: [0, 0] },
   };
 
-  new GLTFLoader().load(new URL('./athlete.glb', import.meta.url).href, (gltf) => {
+  const setup = (gltf, mine) => {
     const model = gltf.scene; model.scale.setScalar(SCALE); root.add(model);
     model.traverse((o) => {
       if (o.isBone) { B[o.name] = o; rest.set(o, o.quaternion.clone()); }
       if (o.isSkinnedMesh) {
         mesh = o; o.frustumCulled = false;
         const mat = new THREE.MeshPhysicalMaterial({ color: 0xe6e9ef, roughness: 0.35, metalness: 0.05, clearcoat: 0.35, clearcoatRoughness: 0.35, normalMap: o.material.normalMap || null });
+        // Your own athlete keeps its colours; torn or see-through edges are cut out.
+        if (mine && o.material.map) { mat.map = o.material.map; mat.color.set(0xb4b4b4); mat.envMapIntensity = 0.7; mat.roughness = 0.8; mat.clearcoat = 0; mat.alphaTest = 0.5; mat.side = THREE.DoubleSide; }
         mat.onBeforeCompile = (sh) => {
           Object.assign(sh.uniforms, U);
           const w = a => `skinWeight.x * ${a}[int(skinIndex.x)] + skinWeight.y * ${a}[int(skinIndex.y)] + skinWeight.z * ${a}[int(skinIndex.z)] + skinWeight.w * ${a}[int(skinIndex.w)]`;
@@ -158,7 +182,7 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     mesh.skeleton.bones.forEach((b, i) => { boneIndex[b.name] = i; });
     root.updateMatrixWorld(true);
     ['LeftHand', 'RightHand'].forEach(n => { B[n].userData.restInv = B[n].getWorldQuaternion(new THREE.Quaternion()).invert(); });
-    measureHands();
+    measureHands(mine);
     // Each limb bone's sideways (knees) or forward (elbows) direction at rest, so joints hinge the way the mesh was built.
     ['UpLeg', 'Leg'].forEach(b => ['Left', 'Right'].forEach(M => { const x = B[M + b]; x.userData.hinge = new THREE.Vector3(1, 0, 0).applyQuaternion(x.getWorldQuaternion(new THREE.Quaternion()).invert()); }));
     ['Left', 'Right'].forEach(M => { const x = B[M + 'Arm']; x.userData.hinge = new THREE.Vector3(0, 0, 1).applyQuaternion(x.getWorldQuaternion(new THREE.Quaternion()).invert());
@@ -166,15 +190,20 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
       B[M + 'Foot'].userData.toe = B[M + 'ToeBase'].getWorldPosition(new THREE.Vector3()).sub(B[M + 'Foot'].getWorldPosition(new THREE.Vector3()));
       LEN[M] = { ua: dist(M + 'Arm', M + 'ForeArm'), fa: dist(M + 'ForeArm', M + 'Hand'), th: dist(M + 'UpLeg', M + 'Leg'), sn: dist(M + 'Leg', M + 'Foot') }; });
     ['Hips', 'Spine02', 'Spine01', 'Spine'].forEach(n => { if (boneIndex[n] !== undefined) U.torsoB.value[boneIndex[n]] = 1; });
-    window.Fig3D = { pose, render };
+    // Extra headroom for tall hair, so the picture is framed to fit it.
+    let tall = 0;
+    if (mine) { const top = new THREE.Box3().setFromObject(mesh, true).max.y; tall = Math.max(0, top - wp(B.neck).y - 16); }
+    window.Fig3D = { pose, render, tall };
     dispatchEvent(new Event('fig3d-ready'));
-  }, undefined, () => { /* model failed to load: the canvas mannequin stays */ });
+  };
+  const loader = new GLTFLoader(), standard = () => loader.load(new URL('./athlete.glb', import.meta.url).href, g => setup(g, false), undefined, () => { /* model failed to load: the canvas mannequin stays */ });
+  if (own) loader.parse(own.buf, '', g => { try { setup(g, true); } catch (e) { root.clear(); standard(); } }, standard); else standard();
 
   // ---- fingers ----
   // The model's hands have no finger bones. Measure each hand in the mesh's own coordinates (wrist, the way the
   // fingers point, the way the palm faces) so the shader can roll the fingers round a handle.
   const HAND = {}, LEN = {}, dist = (a, b) => B[a].getWorldPosition(new THREE.Vector3()).distanceTo(B[b].getWorldPosition(new THREE.Vector3()));
-  function measureHands() {
+  function measureHands(mine) {
     const g = mesh.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
     const bindInv = mesh.bindMatrix.clone().invert(), toAttr = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld).invert();
     ['LeftHand', 'RightHand'].forEach((name, k) => {
@@ -184,13 +213,16 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
         if (w > 0.6) pts.push(v.fromBufferAttribute(P, i).clone());
       }
       // wrist in mesh coordinates
+      let core = pts;
       const o = new THREE.Vector3().applyMatrix4(mesh.skeleton.boneInverses[bi].clone().invert()).applyMatrix4(bindInv);
-      const mean = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+      // Your own athlete's thumbs may stick out: go by the fingers alone.
+      if (mine) { const far = Math.max(...pts.map(p => p.distanceTo(o))) * 0.55; core = pts.filter(p => p.distanceTo(o) > far); }
+      const mean = core.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / core.length);
       const d = mean.clone().sub(o).normalize();
       // palm normal: the thinnest direction across the hand, signed to face the rest-pose palm
       const e1 = new THREE.Vector3(1, 0, 0); if (Math.abs(e1.dot(d)) > 0.9) e1.set(0, 1, 0);
       e1.sub(d.clone().multiplyScalar(e1.dot(d))).normalize(); const e2 = new THREE.Vector3().crossVectors(d, e1);
-      let a = 0, b = 0, c = 0; pts.forEach(p => { const q = p.clone().sub(mean), x = q.dot(e1), y = q.dot(e2); a += x * x; b += x * y; c += y * y; });
+      let a = 0, b = 0, c = 0; core.forEach(p => { const q = p.clone().sub(mean), x = q.dot(e1), y = q.dot(e2); a += x * x; b += x * y; c += y * y; });
       const ang = 0.5 * Math.atan2(2 * b, a - c) + Math.PI / 2;        // axis of least spread
       const n = e1.clone().multiplyScalar(Math.cos(ang)).add(e2.clone().multiplyScalar(Math.sin(ang)));
       if (n.dot(PALM.clone().applyMatrix3(toAttr).normalize()) < 0) n.negate();
@@ -359,8 +391,8 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
       const c0 = wp(arm).sub(wp(cl)).normalize(), u = want.clone().sub(wp(arm)).normalize(), up = u.dot(V(J.U)); if (up < 0) u.addScaledVector(V(J.U), -up);
       const c = c0.clone().addScaledVector(u, 0.28).addScaledVector(V(J.F), J.scap);
       aim(cl, arm, O, arr(c));
-      let wrist = want.clone(), carry = 0;           // carry: the upper arm's share of the forearm's turn when the arm is straight
-      for (let k = 0; k < 24; k++) {                  // settle: turning the hand moves the fist, which moves the wrist
+      let gain = 0.6, last = 1e9, wrist = want.clone(), carry = 0;           // carry: the upper arm's share of the forearm's turn when the arm is straight
+      for (let k = 0; k < 32; k++) {                  // settle: turning the hand moves the fist, which moves the wrist
         arm.quaternion.copy(rest.get(arm)); arm.updateMatrixWorld(true);
         const r = reach(arm, fore, L.ua, L.fa, wrist, pole);
         const t = r.mid.clone().sub(wp(arm)).normalize();
@@ -376,7 +408,8 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
         const got = flat ? palmPoint(hand.name) : grip(hand, fore);
         const next = wp(hand).add(want).sub(got), dw = next.sub(wrist);
         if (k > 2 && dw.length() < 0.15 && Math.abs(dc) < 0.01) break;
-        wrist.addScaledVector(dw, 0.6); carry += dc * 0.6;
+        if (k > 2 && dw.length() > last * 0.9) gain = Math.max(0.06, gain * 0.5);      // overshooting (big hands): take smaller steps
+        last = dw.length(); wrist.addScaledVector(dw, gain); carry += dc * gain;
       }
     }
     // Her joints, back into the rig.
