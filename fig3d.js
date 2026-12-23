@@ -17,7 +17,8 @@ const db = (mode, fn) => new Promise((ok, no) => {
   o.onupgradeneeded = () => o.result.createObjectStore('f');
   o.onsuccess = () => { const d = o.result, t = d.transaction('f', mode), r = fn(t.objectStore('f')); t.oncomplete = () => { d.close(); ok(r.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; };
 });
-const own = await db('readonly', s => s.get('glb')).catch(() => null);
+// Don't let slow phone storage hold up the app: after 5 seconds show the standard athlete.
+const own = await Promise.race([db('readonly', s => s.get('glb')).catch(() => null), new Promise(ok => setTimeout(ok, 5000, null))]);
 window.Athlete = {
   own: own ? own.name : null,
   async save(file) {
