@@ -18,7 +18,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f2f3f5,#0e0f11);--card:light-dark(#fff,#1a1c20);--ink:light-dark(#121417,#eef0f3);--mute:light-dark(#5f6670,#9aa1ab);--line:light-dark(#e0e3e8,#2a2d33);--blue:light-dark(#2f6bff,#5b9bff);--red:#e2382c;--studio:#17191c}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;touch-action:manipulation;padding-bottom:env(safe-area-inset-bottom)}
 h1,h2,h3{margin:0;line-height:1.02;font-weight:800;font-stretch:72%;text-wrap:balance}
 p{margin:0}a{color:inherit;text-decoration:none}
 button,input{font:inherit;color:inherit}button{cursor:pointer}
@@ -167,7 +167,7 @@ main{padding-block:28px 48px;display:flex;flex-direction:column;gap:28px}
 .dl h2{font-size:28px}
 .dm{color:var(--mute)}
 .fl{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px}
-.fl input,.fl select,.fl textarea{height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font:inherit;font-weight:400}
+.fl input,.fl select,.fl textarea{height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font:inherit;font-size:16px;font-weight:400} /* 16px or more, or iPhones zoom the page on tap */
 .fl textarea{height:auto;padding:10px 12px;resize:vertical}
 .dl fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .dl legend{font-weight:600;font-size:14px;padding:0;margin-bottom:6px}
@@ -205,6 +205,9 @@ body{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
 .am .row{display:flex;flex-wrap:wrap;gap:8px}
 .lock{font-size:12px;font-weight:700;color:var(--mute);border:1.5px solid var(--line);border-radius:10px;padding:1px 8px;margin-left:6px;vertical-align:middle}
 .ok{color:#2fb36a;font-weight:700}
+.dayp{display:flex;gap:6px}
+.dayp button{flex:1;height:44px;border:0;border-radius:22px;background:#22252a;color:#aab1bb;font-weight:700;font-size:15px}
+.dayp button[aria-pressed=true]{background:#fff;color:#14161a}
 .unit{display:inline-flex;border:1.5px solid var(--line);border-radius:24px;overflow:hidden}
 .unit button{height:44px;padding:0 18px;border:0;background:var(--card);font-weight:700}
 .unit button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -630,8 +633,9 @@ const T = {
 };
 const EASE = { up: x => 1 - (1 - x) * (1 - x), down: x => x * x };
 const ease = x => x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
+const cycle = ex => T[ex.tp].reduce((n, q) => n + q[0], 0);   // seconds for one rep
 function at(ex, sec) {
-  const tp = T[ex.tp], cyc = tp.reduce((n, q) => n + q[0], 0), k = Math.floor(sec / cyc);
+  const tp = T[ex.tp], cyc = cycle(ex), k = Math.floor(sec / cyc);
   let t = sec % cyc;
   for (const q of tp) { if (t <= q[0]) return { p: q[2] + (q[3] - q[2]) * (EASE[q[4]] || ease)(Math.min(1, t / q[0])), label: q[1], k }; t -= q[0]; }
   const q = tp[tp.length - 1]; return { p: q[3], label: q[1], k };
@@ -855,7 +859,7 @@ const EX = {
 };
 Object.entries(EX).forEach(([id, e]) => { e.id = id; });
 
-return { EX, T, at, fit, draw, solve };
+return { EX, T, at, fit, draw, solve, cycle };
 })();
 if (typeof module !== "undefined") module.exports = FIG;
 
@@ -958,6 +962,7 @@ function setStage(id) { if (ex && ex.id === id) return; ex = EX[id]; t0 = perfor
 function resize() { const r = cv.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); fitC = null; dirty = true; }
 new ResizeObserver(resize).observe(cv);
 function frame(now) {
+  if (ex) takeTurn(now);
   if (ex && W > 0 && (!reduce || dirty)) {
     if (!fitC) fitC = fit(ex, ex.cam[0], ex.cam[1], W, H, Math.max(16, W * 0.05));
     const sec = (now - t0) / 1000, a = reduce ? { p: 1, label: "End position", k: 0 } : at(ex, sec);
@@ -1033,16 +1038,36 @@ function segs(k) {
   $("segs").innerHTML = ITEMS[k].map((it, i) => `<span class="seg${i === cur ? " now" : ""}" style="flex:${it.sets}"><i style="width:${doneN(it) / it.sets * 100}%"></i></span>`).join("");
 }
 
+// Home stage: takes turns between pull, push and legs, a different main lift each time. Starts on the day that's up next.
+const LIFTS = Object.fromEntries(ORDER.map(k => [k, SESS[k].groups.find(g => g.t === "Main lifts").x.map(x => x[0])]));
+const turn = { i: 0, day: null };    // day: one you tapped, so only its lifts take turns
+function showDay() {
+  const nx = upNext(), k = turn.day || ORDER[(ORDER.indexOf(nx) + turn.i) % 3], S = SESS[k], L = LIFTS[k];
+  const e = EX[L[(turn.day ? turn.i : Math.floor(turn.i / 3)) % L.length]], [d, t] = totals(k);
+  setStage(e.id);
+  document.querySelectorAll(".dayp button").forEach(b => b.setAttribute("aria-pressed", b.dataset.day === k));
+  $("h0").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) + (k === nx ? " · Up next" : "");
+  $("h1").textContent = S.name; $("h2").textContent = e.name; $("h3").textContent = e.target;
+  $("h4").textContent = d ? `${d} of ${t} sets done · about ${S.min} minutes` : `${ITEMS[k].length} exercises · about ${S.min} minutes`;
+  $("h5").textContent = `${d ? "Resume" : "Start"} ${S.name.toLowerCase()}`; $("h5").href = "#" + k;
+}
+// Change at the end of a rep, after 6 to 10 seconds. Waits while you're turning the athlete, scrolled past, or in another app.
+function takeTurn(now) {
+  if (view.name !== "home" || reduce || dragging || $("dlg").open || !$("h5")) return;
+  const cyc = FIG.cycle(ex), n = Math.ceil(6 / cyc) * cyc, sec = (now - t0) / 1000;
+  if (sec < (n <= 10 ? n : 8)) return;
+  if (cv.getBoundingClientRect().bottom < 80) return;
+  turn.i++; showDay(); cv.animate([{ opacity: 0 }, { opacity: 1 }], 350);
+}
+
 function renderHome() {
-  const nx = upNext(), S = SESS[nx], last = st.h.slice().sort((a, b) => a.d < b.d ? -1 : 1).pop();
-  bar("Lift & Rehab", false); segs(null); setStage(S.hero);
-  const [d, t] = totals(nx);
-  $("info").innerHTML = `<p class="eyebrow">${esc(new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))} · Up next</p>
-    <h1 class="xn">${S.name}</h1>
-    <p class="tgt"><i></i>${esc(S.sub)}</p>
-    <p class="cue">${ITEMS[nx].length} exercises · about ${S.min} minutes${d ? ` · ${d} of ${t} sets done` : ""}</p>
-    <div class="ctl"><a class="pill go" href="#${nx}">${d ? "Resume" : "Start"} ${S.name.toLowerCase()}</a></div>
+  const last = st.h.slice().sort((a, b) => a.d < b.d ? -1 : 1).pop();
+  bar("Lift & Rehab", false); segs(null);
+  $("info").innerHTML = `<div class="dayp" role="group" aria-label="Lifting day">${ORDER.map(k => `<button type="button" data-day="${k}">${{ pull: "Pull", push: "Push", legs: "Legs" }[k]}</button>`).join("")}</div>
+    <p class="eyebrow" id="h0"></p><h1 class="xn" id="h1"></h1><p class="dose" id="h2"></p><p class="tgt"><i></i><span id="h3"></span></p><p class="cue" id="h4"></p>
+    <div class="ctl"><a class="pill go" id="h5"></a></div>
     <p class="last">${last ? `Last trained: ${esc(nameOf(last))} · ${esc(day(last.d))}` : "No sessions logged yet. Finish one to start the rotation."}</p>`;
+  showDay();
   const card = k => { const s = SESS[k], [dd, tt] = totals(k), l = lastOf(k);
     return `<a class="card big" href="#${k}">${thumb(s.hero)}<span><b>${s.name}</b><small>${esc(s.sub)}</small><small>${ITEMS[k].length} exercises · ~${s.min} min${l ? " · last " + esc(day(l)) : ""}</small></span><span class="st">${dd ? `${dd}/${tt}` : ""}</span></a>`; };
   const wd = weekDays(0), td = today(), we = st.h.filter(x => wd.includes(x.d)), ws = weekStats(we);
@@ -1235,6 +1260,7 @@ function render() {
 function route() {
   const h = location.hash.slice(1);
   view = SESS[h] ? { name: "session", key: h } : h === "library" ? { name: "library", sel: view.sel || "er", filter: view.filter || "All" } : h === "log" ? { name: "log", wk: view.wk || 0 } : { name: "home" };
+  if (view.name === "home") { turn.i = 0; turn.day = null; }
   render(); scrollTo(0, 0);
 }
 
@@ -1244,6 +1270,7 @@ function finish(k) { if (!totals(k)[0]) { toast("Tick at least one set before fi
 document.addEventListener("click", ev => {
   const t = ev.target.closest("button,a"); if (!t) return;
   if (t.closest("#dlg")) { dlgClick(t); return; }
+  if (t.dataset.day) { turn.day = t.dataset.day; turn.i = 0; t0 = performance.now(); showDay(); return; }
   if (view.name === "log") {
     if (t.dataset.wk !== undefined) { const v = +t.dataset.wk; view.wk = v === 0 ? 0 : Math.min(0, (view.wk || 0) + v); render(); return; }
     if (t.dataset.add) { openLog({ mode: "add", d: t.dataset.add }); return; }
@@ -1305,7 +1332,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=14"></script>
+<script type="module" src="fig3d.js?v=15"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
