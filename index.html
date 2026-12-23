@@ -353,7 +353,9 @@ function points(J) {
 // J then holds her real joint positions.
 function body3d(J, ex) {
   if (ex && ex.grip) { J.holds.a = J.holds.a || [1, 0, 0]; J.holds.b = J.holds.b || [1, 0, 0]; }   // overhand on a bar
-  window.Fig3D.pose(J, ex && ex.pin || (Math.min(J.fa[1], J.fb[1]) < 14 ? "feet" : "pel"), ex && ex.grip);
+  // Which way her palms face: forward on a bar, toward each other for neutral-grip presses.
+  const palms = ex && ex.grip ? { a: J.F, b: J.F } : ex && ex.palms === "in" ? { a: mul(J.R, -1), b: J.R } : null;
+  window.Fig3D.pose(J, ex && ex.pin || (Math.min(J.fa[1], J.fb[1]) < 14 ? "feet" : "pel"), palms);
   J.reprop(); return J;
 }
 
@@ -744,14 +746,14 @@ const EX = {
       arms: two(s => ({ h: ["w", 88, 104, -6 * s], pole: { w: [0, -1, 0] } })),
       legs: two(s => ({ f: ["w", 30, 8, -10 * s], pole: { w: [1, 0, 0] } })), props: [post(93, 0, 200)] }) },
   // Push
-  ibp: { name: "Incline DB press", cat: "Push", target: "Upper chest and front shoulders", tp: "press", cam: [42, 16], hl: ["pec_a", "pec_b"], arc: ["ha", "hb"],
+  ibp: { name: "Incline DB press", cat: "Push", target: "Upper chest and front shoulders", tp: "press", palms: "in", cam: [42, 16], hl: ["pec_a", "pec_b"], arc: ["ha", "hb"],
     cue: "Elbows at about 45° from your body, not flared. Lower until the dumbbells reach chest level, then press up and slightly in.",
     pose: p => ({ yaw: 90, pel: [0, 52, 0], lean: -58,
       arms: two(s => ({ h: ["sh", s * m(4, -5, p), m(-6, 4, p), m(8, 52, p)], pole: [s * 0.6, -0.6, -0.6] })),
       legs: two(s => ({ f: ["w", 44, 8, -15 * s], pole: { w: [1, 0.4, 0] } })),
-      props: [DB("ha", { l: [0.7, 0.7, 0] }), DB("hb", { l: [0.7, -0.7, 0] }), { t: "line", a: ["pel", 0, -4, -12], b: ["pel", 0, 66, -12], w: 15, c: "pad", dz: -30 },
+      props: [DB("ha", { l: [0, 1, 0] }), DB("hb", { l: [0, 1, 0] }), { t: "line", a: ["pel", 0, -4, -12], b: ["pel", 0, 66, -12], w: 15, c: "pad", dz: -30 },
         bench(-14, 26, 46, -16, 16), { t: "line", a: [6, 0, 0], b: [6, 42, 0], w: 6, c: "post", dz: -20 }] }) },
-  fly: { name: "DB chest fly", cat: "Push", target: "Chest", tp: "fly", cam: [30, 30], hl: ["pec_a", "pec_b"], arc: ["ha", "hb"],
+  fly: { name: "DB chest fly", cat: "Push", target: "Chest", tp: "fly", palms: "in", cam: [30, 30], hl: ["pec_a", "pec_b"], arc: ["ha", "hb"],
     cue: "Slight bend in the elbows. Open only until your hands reach chest level, not below. Squeeze back together.",
     pose: p => ({ yaw: 90, pel: [24, 54, 0], lean: -90,
       arms: two(s => ({ h: ["sh", s * m(46, -8, p), 2, m(20, 52, p)], pole: [s, -0.2, -0.6] })),
@@ -763,7 +765,7 @@ const EX = {
       return { yaw: 90, pel: [Fo[0] + (C[0] - Fo[0]) * kk, Fo[1] + (C[1] - Fo[1]) * kk, 0], chest: [C[0], C[1], 0],
         arms: two(s => ({ h: ["w", 53, 2, -10 * s], pole: { w: [-1, 0.4, -s * 0.25] } })),
         legs: two(s => ({ f: ["w", -80, 7, -7 * s], pole: { w: [0, -1, 0] }, toe: [0.3, -1, 0] })) }; } },
-  sp: { name: "Neutral-grip DB shoulder press", cat: "Push", target: "Shoulders", tp: "press", cam: [28, 6], hl: ["delt_a", "delt_b"], arc: ["ha", "hb"],
+  sp: { name: "Neutral-grip DB shoulder press", cat: "Push", target: "Shoulders", tp: "press", palms: "in", cam: [28, 6], hl: ["delt_a", "delt_b"], arc: ["ha", "hb"],
     cue: "Seated, palms facing each other, elbows slightly forward. Press straight up without arching your back.",
     pose: p => ({ pel: [0, 54, 0],
       arms: two(s => ({ h: ["sh", s * m(3, -2, p), m(4, 54, p), m(12, 4, p)], pole: [s * 0.35, -1, 0.5] })),

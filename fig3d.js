@@ -155,7 +155,7 @@ if (renderer) {
       aim(B[M + 'Arm'], B[M + 'ForeArm'], J['sh' + n], J['e' + n]);
       aim(B[M + 'ForeArm'], B[M + 'Hand'], J['e' + n], J['h' + n]);
       const hold = J.holds && J.holds[n];
-      if (hold) curl(B[M + 'Hand'], B[M + 'ForeArm'], Array.isArray(hold) ? hold : null, wrap ? J.F : null);
+      if (hold) curl(B[M + 'Hand'], B[M + 'ForeArm'], Array.isArray(hold) ? hold : null, wrap ? wrap[n] : null);
       aim(B[M + 'UpLeg'], B[M + 'Leg'], J['hip' + n], J['k' + n]);
       aim(B[M + 'Leg'], B[M + 'Foot'], J['k' + n], J['f' + n]);
       aim(B[M + 'Foot'], B[M + 'ToeBase'], J['f' + n], J['t' + n]);
