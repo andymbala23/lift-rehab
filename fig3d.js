@@ -70,15 +70,19 @@ if (renderer) {
     pad: new THREE.MeshStandardMaterial({ color: 0x2b2f37, metalness: 0, roughness: 0.75 }),
     box: new THREE.MeshStandardMaterial({ color: 0x2f343d, metalness: 0, roughness: 0.8 }),
     plate: new THREE.MeshStandardMaterial({ color: 0x22345e, metalness: 0.55, roughness: 0.35 }),
+    water: new THREE.MeshStandardMaterial({ color: 0x2f8fd6, metalness: 0, roughness: 0.15, transparent: true, opacity: 0.45, depthWrite: false }),
+    ball: new THREE.MeshStandardMaterial({ color: 0xd9621e, metalness: 0, roughness: 0.7 }),
     band: new THREE.MeshStandardMaterial({ color: 0xf0b400, metalness: 0, roughness: 0.55 }),
   };
-  const yAxis = new THREE.Vector3(0, 1, 0), CYL = new THREE.CylinderGeometry(1, 1, 1, 28), BALL = new THREE.SphereGeometry(1, 20, 14), CUBE = new THREE.BoxGeometry(1, 1, 1);
+  const yAxis = new THREE.Vector3(0, 1, 0), CYL = new THREE.CylinderGeometry(1, 1, 1, 28), BALL = new THREE.SphereGeometry(1, 20, 14), CUBE = new THREE.BoxGeometry(1, 1, 1), SEAM = new THREE.TorusGeometry(1, 0.03, 8, 40);
   const mk = (g, m) => new THREE.Mesh(g, m), v3 = a => new THREE.Vector3(a[0], a[1], a[2]);
   const build = {
     line: () => { const g = new THREE.Group(); g.add(mk(CYL, mats.iron), mk(BALL, mats.iron), mk(BALL, mats.iron)); return g; },
     slab: () => mk(CUBE, mats.pad), box: () => mk(CUBE, mats.box),
     band: () => mk(new THREE.BufferGeometry(), mats.band),
     plate: () => { const g = new THREE.Group(), c = mk(CYL, mats.plate), hub = mk(CYL, mats.steel); c.scale.set(1, 3, 1); hub.scale.set(0.16, 3.6, 0.16); g.add(c, hub); return g; },
+    water: () => mk(CUBE, mats.water),
+    ball: () => { const g = new THREE.Group(), b = mk(BALL, mats.ball); g.add(b); [[0, 0], [Math.PI / 2, 0], [0, Math.PI / 2]].forEach(([x, y]) => { const r = mk(SEAM, mats.pad); r.rotation.set(x, y, 0); g.add(r); }); return g; },
     db: () => {
       const g = new THREE.Group(), cyl = (r, h, y, m) => { const c = mk(CYL, m); c.scale.set(r, h, r); c.position.y = y; g.add(c); };
       cyl(1.3, 22, 0, mats.steel); [-1, 1].forEach(k => { cyl(7.4, 3, 8.5 * k, mats.plate); cyl(6.2, 2.4, 11.2 * k, mats.plate); }); return g;
@@ -102,6 +106,8 @@ if (renderer) {
       g.geometry.dispose(); g.geometry = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, ctl, b), 18, Math.max(0.8, Math.min(1.9, 1.7 * 46 / Math.max(L, 20))), 8);
     },
     plate: (g, q) => { g.position.copy(v3(q.at)); g.quaternion.setFromUnitVectors(yAxis, v3(q.axis).normalize()); g.scale.set(q.r, 1, q.r); },
+    water: (g, q) => { g.position.copy(v3(q.c3)); g.scale.set(q.sz[0] * 2, q.sz[1] * 2, q.sz[2] * 2); },
+    ball: (g, q) => { g.position.copy(v3(q.at)); g.rotation.set(0.5, 0.4, 0.2); g.scale.setScalar(q.r); },
     db: (g, q) => { g.position.copy(v3(q.at)); g.quaternion.setFromUnitVectors(yAxis, v3(q.axis).normalize()); },
   };
   const pool = {};
