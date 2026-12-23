@@ -183,8 +183,14 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
    float e = length(vec3(dot(d, rA[i]) / rS[i].x, dot(d, rB[i]) / rS[i].y, dot(d, rN[i]) / rS[i].z));
    g = max(g, (1.0 - smoothstep(0.75, 1.0, e)) * smoothstep(0.3, 0.7, vTorso));
  }
- diffuseColor.rgb = mix(diffuseColor.rgb, hlCol, g * 0.85);
- totalEmissiveRadiance += hlCol * g * hlAmt;`);
+ // Deep, matte red: shine would wash it out to pink.
+ diffuseColor.rgb = mix(diffuseColor.rgb, hlCol * vec3(0.8, 0.25, 0.25), g * 0.95);
+ totalEmissiveRadiance += hlCol * vec3(0.8, 0.25, 0.25) * g * hlAmt * 0.6;`)
+            .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+ material.specularColor *= 1.0 - 0.8 * g;
+#ifdef USE_CLEARCOAT
+ material.clearcoat *= 1.0 - g;
+#endif`);
         };
         o.material.dispose(); o.material = mat;
       }
