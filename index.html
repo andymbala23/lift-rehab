@@ -353,8 +353,11 @@ function points(J) {
 // J then holds her real joint positions.
 function body3d(J, ex) {
   if (ex && ex.grip) { J.holds.a = J.holds.a || [1, 0, 0]; J.holds.b = J.holds.b || [1, 0, 0]; }   // overhand on a bar
-  // Which way her palms face: forward on a bar, toward each other for neutral-grip presses.
-  const palms = ex && ex.grip ? { a: J.F, b: J.F } : ex && ex.palms === "in" ? { a: mul(J.R, -1), b: J.R } : null;
+  // Which way her palms face: forward on a bar, toward each other for neutral-grip presses, back at her thighs for deadlifts.
+  const palms = ex && ex.grip ? { a: J.F, b: J.F } : ex && ex.palms === "in" ? { a: mul(J.R, -1), b: J.R }
+    : ex && ex.palms === "side" ? { a: sub(J.F, J.R), b: add(J.F, J.R) }   // raises: in at the bottom, forward with thumbs up at the top
+    : ex && ex.palms === "back" ? { a: mul(J.F, -1), b: mul(J.F, -1) }
+    : ex && ex.palms === "up" ? { a: crs(mul(J.R, -1), sub(J.ha, J.ea)), b: crs(mul(J.R, -1), sub(J.hb, J.eb)) } : null;   // curls: palms turn up with the forearm
   window.Fig3D.pose(J, ex && ex.pin || (Math.min(J.fa[1], J.fb[1]) < 14 ? "feet" : "pel"), palms);
   J.reprop(); return J;
 }
@@ -691,7 +694,7 @@ const EX = {
       arms: two(s => ({ h: ["w", s * 30, 206, 0], pole: [s, -0.6, 0.35] })),
       legs: two(s => ({ f: ["pw", s * 2, -74, -26], pole: [0, 0, 1], toe: [0, -0.6, -1] })),
       props: [{ t: "line", a: [-64, 206, 0], b: [64, 206, 0], w: 4, c: "steel", d3: true }, post(-66, 0, 212), post(66, 0, 212)] }; } },
-  row: { name: "Single-arm DB row", cat: "Pull", target: "Lats and mid-back", tp: "lift", cam: [205, 18], hl: ["lat_a"], arc: ["ea"],
+  row: { name: "Single-arm DB row", cat: "Pull", target: "Lats and mid-back", tp: "lift", palms: "in", cam: [205, 18], hl: ["lat_a"], arc: ["ea"],
     cue: "Drive the elbow toward your hip. Don't let the shoulder roll forward at the bottom.",
     pose: p => ({ yaw: 90, lean: 76, pel: [0, 90, 0],
       arms: [{ h: ["shw", m(2, -12, p), m(-50, -18, p), 0], pole: { w: [-0.6, 1, -0.2] } }, { h: ["w", 52, 46, 15], pole: { w: [-1, 0, 0] } }],
@@ -710,14 +713,14 @@ const EX = {
       arms: two(s => ({ h: ["sh", s * m(-9, 10, p), m(6, 26, p), m(48, -2, p)], pole: [s, m(-0.4, 0.7, p), m(0, -0.6, p)] })),
       legs: [{ f: ["fl", 10, 14], pole: [0, 0, 1] }, { f: ["fl", -10, -18], pole: [0, 0, 1] }],
       props: [{ t: "line", a: "ha", b: [108, 156, 0], w: 1.6, c: "cable" }, { t: "line", a: "hb", b: [108, 156, 0], w: 1.6, c: "cable" }, post(112, 0, 220)] }) },
-  hc: { name: "Hammer curls", cat: "Pull", target: "Biceps and forearms", tp: "curl", cam: [62, 6], hl: ["ua_a", "ua_b"], arc: ["ha"],
+  hc: { name: "Hammer curls", cat: "Pull", target: "Biceps and forearms", tp: "curl", palms: "in", cam: [62, 6], hl: ["ua_a", "ua_b"], arc: ["ha"],
     cue: "Palms facing in, elbows still at your sides. No swinging.",
     pose: p => { const t = m(0, 138, p) * D, ax = { l: [0, Math.sin(t), Math.cos(t)] };
-      return { arms: two(s => ({ h: ["sh", s, -30 - 27 * Math.cos(t), 27 * Math.sin(t)], pole: [0, -1, -0.6] })), props: [DB("ha", ax), DB("hb", ax)] }; } },
-  bc: { name: "Bicep curls", cat: "Pull", target: "Biceps", tp: "curl", cam: [24, 6], hl: ["ua_a", "ua_b"], arc: ["ha", "hb"],
+      return { arms: two(s => ({ h: ["sh", s * 11, -30 - 27 * Math.cos(t), 27 * Math.sin(t)], pole: [0, -1, -0.6] })), props: [DB("ha", ax), DB("hb", ax)] }; } },
+  bc: { name: "Bicep curls", cat: "Pull", target: "Biceps", tp: "curl", palms: "up", cam: [24, 6], hl: ["ua_a", "ua_b"], arc: ["ha", "hb"],
     cue: "Palms up, full range, two seconds on the way down.",
-    pose: p => { const t = m(0, 138, p) * D;
-      return { arms: two(s => ({ h: ["sh", s * 2, -30 - 27 * Math.cos(t), 27 * Math.sin(t)], pole: [0, -1, -0.6] })), props: [DB("ha", { l: [1, 0, 0] }), DB("hb", { l: [1, 0, 0] })] }; } },
+    pose: p => { const t = m(34, 138, p) * D;
+      return { arms: two(s => ({ h: ["sh", s * 11, -30 - 27 * Math.cos(t), 27 * Math.sin(t)], pole: [0, -1, -0.6] })), props: [DB("ha", { l: [1, 0, 0] }), DB("hb", { l: [1, 0, 0] })] }; } },
   sler: { name: "Side-lying external rotation", cat: "Shoulder", target: "Rotator cuff, back of the shoulder", tp: "rep", cam: [-12, 22], hl: ["cuff_a", "delt_a"], arc: ["ha"],
     cue: "Towel under the elbow, 2–5 lb dumbbell. Rotate the forearm up slowly; stop before the shoulder rolls back.",
     pose: p => { const t = m(-50, 95, p) * D; return { roll: 90, pel: [24, 19, 0],
@@ -768,13 +771,13 @@ const EX = {
   sp: { name: "Neutral-grip DB shoulder press", cat: "Push", target: "Shoulders", tp: "press", palms: "in", cam: [28, 6], hl: ["delt_a", "delt_b"], arc: ["ha", "hb"],
     cue: "Seated, palms facing each other, elbows slightly forward. Press straight up without arching your back.",
     pose: p => ({ pel: [0, 54, 0],
-      arms: two(s => ({ h: ["sh", s * m(3, -2, p), m(4, 54, p), m(12, 4, p)], pole: [s * 0.35, -1, 0.5] })),
+      arms: two(s => ({ h: ["sh", s * m(9, 5, p), m(4, 54, p), m(12, 4, p)], pole: [s * 0.35, -1, 0.5] })),
       legs: two(s => ({ f: ["fl", s * 16, 42, 0], pole: [0, 0, 1] })),
       props: [DB("ha", { l: [0, 0, 1] }), DB("hb", { l: [0, 0, 1] }), { t: "line", a: ["pel", 0, -2, -13], b: ["pel", 0, 58, -13], w: 15, c: "pad", dz: -30 },
         bench(-16, 16, 50, -18, 18), { t: "line", a: [0, 0, 0], b: [0, 46, 0], w: 6, c: "post", dz: -20 }] }) },
-  lr: { name: "Lateral raise (scaption)", cat: "Push", target: "Side shoulders and supraspinatus", tp: "press", cam: [25, 8], hl: ["delt_a", "delt_b"], arc: ["ha", "hb"],
+  lr: { name: "Lateral raise (scaption)", cat: "Push", target: "Side shoulders and supraspinatus", tp: "press", palms: "side", cam: [25, 8], hl: ["delt_a", "delt_b"], arc: ["ha", "hb"],
     cue: "Raise in line with your shoulder blades, about 30° forward, thumbs up. Stop at shoulder height.",
-    pose: p => { const e = m(8, 88, p) * D, a = 30 * D, ax = { l: [0, Math.sin(e), Math.cos(e)] };
+    pose: p => { const e = m(18, 88, p) * D, a = 30 * D, ax = { l: [0, Math.sin(e), Math.cos(e)] };
       return { arms: two(s => ({ h: ["sh", s * 54 * Math.sin(e) * Math.cos(a), -54 * Math.cos(e), 54 * Math.sin(e) * Math.sin(a)], pole: [s * 0.2, -1, -0.4] })), props: [DB("ha", ax), DB("hb", ax)] }; } },
   tpd: { name: "Tricep pushdown", cat: "Push", target: "Triceps", tp: "pushdown", cam: [40, 8], hl: ["ua_a", "ua_b"], arc: ["ha"],
     cue: "Elbows pinned to your sides. Only the forearms move. Squeeze at the bottom.",
@@ -783,12 +786,12 @@ const EX = {
       legs: two(s => ({ f: ["fl", s * 10, 4], pole: [0, 0, 1] })),
       props: [{ t: "line", a: [44, 212, 0], b: { mid: ["ha", "hb"] }, w: 1.6, c: "cable", d3: true }, { t: "line", a: { j: "ha", o: [0, 0, -6] }, b: { j: "hb", o: [0, 0, 6] }, w: 3, c: "iron", d3: true }, post(50, 0, 225)] }; } },
   // Legs
-  rdl: { name: "Romanian deadlift", cat: "Legs", target: "Hamstrings and glutes", tp: "hinge", cam: [40, 6], hl: ["th_a", "th_b", "glute"], arc: ["pel"],
+  rdl: { name: "Romanian deadlift", cat: "Legs", target: "Hamstrings and glutes", tp: "hinge", palms: "back", cam: [40, 6], hl: ["th_a", "th_b", "glute"], arc: ["pel"],
     cue: "Soft knees, push your hips back and keep the bar close to your legs. Stop at mid-shin with a flat back.",
     pose: p => ({ yaw: 90, pel: [m(0, -22, p), m(92, 84, p), 0], lean: m(4, 68, p),
-      arms: two(s => ({ h: ["shw", 2, -54, 4 * s], pole: { w: [-1, 0, 0] } })),
+      arms: two(s => ({ h: ["shw", 15, -52, -2 * s], pole: { w: [-1, 0, 0] } })),
       legs: two(s => ({ f: ["w", 8, 8, -11 * s], pole: { w: [1, 0, 0] } })),
-      props: [{ t: "line", a: { j: "ha", o: [0, 0, -34] }, b: { j: "hb", o: [0, 0, 34] }, w: 3.4, c: "steel" },
+      props: [{ t: "line", a: { j: "ha", o: [0, 0, -34] }, b: { j: "hb", o: [0, 0, 34] }, w: 3.4, c: "steel", d3: true },
         { t: "plate", at: { j: "ha", o: [0, 0, -28] }, axis: [0, 0, 1], r: 20 }, { t: "plate", at: { j: "hb", o: [0, 0, 28] }, axis: [0, 0, 1], r: 20 }] }) },
   lc: { name: "Lying leg curl", cat: "Legs", target: "Hamstrings", tp: "curl", cam: [30, 16], hl: ["th_a", "th_b"], arc: ["fa"],
     cue: "Hips pressed into the pad. Curl your heels toward your glutes, lower for two seconds.",
@@ -796,10 +799,10 @@ const EX = {
       arms: two(s => ({ h: ["w", 66, 52, -17 * s], pole: { w: [0, -1, 0] } })),
       legs: two(s => ({ f: ["pw", -44 - 44 * Math.cos(t), 44 * Math.sin(t), -9 * s], pole: { w: [0, -1, 0] }, toe: [-Math.sin(t), -Math.cos(t), 0] })),
       props: [bench(-56, 72, 52, -16, 16), { t: "line", a: { j: "fa", o: [2, 6, -6] }, b: { j: "fb", o: [2, 6, 6] }, w: 9, c: "pad" }, { t: "line", a: [10, 0, 0], b: [10, 46, 0], w: 6, c: "post", dz: -20 }] }; } },
-  rl: { name: "Reverse lunge", cat: "Legs", target: "Quads and glutes", tp: "lunge", cam: [40, 6], hl: ["th_a", "glute"], arc: ["pel"],
+  rl: { name: "Reverse lunge", cat: "Legs", target: "Quads and glutes", tp: "lunge", palms: "in", cam: [40, 6], hl: ["th_a", "glute"], arc: ["pel"],
     cue: "Step back, lower until both knees are near 90°, front knee over the ankle. Drive through the front heel.",
     pose: p => ({ yaw: 90, pel: [m(4, -26, p), m(93, 56, p), 0], lean: m(2, 8, p),
-      arms: two(s => ({ h: ["shw", 2, -54, 4 * s], pole: { w: [-1, 0, 0] } })),
+      arms: two(s => ({ h: ["shw", 2, -53, -13 * s], pole: { w: [-1, 0, 0] } })),
       legs: [{ f: ["w", 14, 8, -10], pole: { w: [1, 0, 0] } }, { f: ["w", m(4, -62, p), m(8, 12, p), 10], pole: { w: [0.3, -1, 0] } }],
       props: [DB("ha", [1, 0, 0]), DB("hb", [1, 0, 0])] }) },
   ht: { name: "Hip thrust", cat: "Legs", target: "Glutes", tp: "thrust", cam: [40, 14], hl: ["glute", "th_a", "th_b"], arc: ["pel"],

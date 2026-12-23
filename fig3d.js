@@ -52,6 +52,9 @@ if (renderer) {
     rN: { value: Array.from({ length: MAXR }, () => new THREE.Vector3()) },
     rS: { value: Array.from({ length: MAXR }, () => new THREE.Vector3()) },
     rCount: { value: 0 }, hlAmt: { value: 0 }, hlCol: { value: RED },
+    // Finger curl, per hand (0 = left, 1 = right), in the mesh's own coordinates.
+    fIdx: { value: [-1, -1] }, fO: { value: [new THREE.Vector3(), new THREE.Vector3()] }, fD: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+    fN: { value: [new THREE.Vector3(), new THREE.Vector3()] }, fK: { value: new THREE.Vector4() }, fAmt: { value: [0, 0] },
   };
 
   new GLTFLoader().load(new URL('./athlete.glb', import.meta.url).href, (gltf) => {
@@ -64,7 +67,32 @@ if (renderer) {
         mat.onBeforeCompile = (sh) => {
           Object.assign(sh.uniforms, U);
           const w = a => `skinWeight.x * ${a}[int(skinIndex.x)] + skinWeight.y * ${a}[int(skinIndex.y)] + skinWeight.z * ${a}[int(skinIndex.z)] + skinWeight.w * ${a}[int(skinIndex.w)]`;
+          const curlFn = `
+uniform int fIdx[2]; uniform vec3 fO[2]; uniform vec3 fD[2]; uniform vec3 fN[2]; uniform vec4 fK; uniform float fAmt[2];
+// Roll everything past the knuckles round a cylinder on the palm side: fingers wrap a handle.
+float fTheta(int i) {
+  float wgt = 0.0;
+  if (int(skinIndex.x) == fIdx[i]) wgt += skinWeight.x; if (int(skinIndex.y) == fIdx[i]) wgt += skinWeight.y;
+  if (int(skinIndex.z) == fIdx[i]) wgt += skinWeight.z; if (int(skinIndex.w) == fIdx[i]) wgt += skinWeight.w;
+  return wgt * fAmt[i];
+}
+vec3 fCurlP(vec3 p, int i, float k) {
+  vec3 q = p - fO[i]; float s = dot(q, fD[i]), h = dot(q, fN[i]);
+  if (s <= fK.x || k <= 0.0) return p;
+  float th = min((s - fK.x) / fK.z, fK.w) * k, r = fK.y - h;
+  vec3 rest = q - s * fD[i] - h * fN[i];
+  return fO[i] + rest + (fK.x + r * sin(th)) * fD[i] + (fK.y - r * cos(th)) * fN[i];
+}
+vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
+  vec3 q = p - fO[i]; float s = dot(q, fD[i]);
+  if (s <= fK.x || k <= 0.0) return nrm;
+  float th = min((s - fK.x) / fK.z, fK.w) * k, ns = dot(nrm, fD[i]), nh = dot(nrm, fN[i]);
+  return nrm - ns * fD[i] - nh * fN[i] + (ns * cos(th) - nh * sin(th)) * fD[i] + (ns * sin(th) + nh * cos(th)) * fN[i];
+}`;
           sh.vertexShader = sh.vertexShader
+            .replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>' + curlFn)
+            .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n for (int i = 0; i < 2; i++) { float k = fTheta(i); objectNormal = fCurlN(objectNormal, position, i, k); }')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\n for (int i = 0; i < 2; i++) { float k = fTheta(i); transformed = fCurlP(transformed, i, k); }')
             .replace('#include <common>', '#include <common>\nuniform float limbB[32];\nuniform float torsoB[32];\nvarying float vLimb;\nvarying float vTorso;\nvarying vec3 vW;')
             .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n vLimb = ${w('limbB')};\n vTorso = ${w('torsoB')};\n vW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
           sh.fragmentShader = sh.fragmentShader
@@ -87,10 +115,55 @@ if (renderer) {
     mesh.skeleton.bones.forEach((b, i) => { boneIndex[b.name] = i; });
     root.updateMatrixWorld(true);
     ['LeftHand', 'RightHand'].forEach(n => { B[n].userData.restInv = B[n].getWorldQuaternion(new THREE.Quaternion()).invert(); });
+    measureHands();
     ['Hips', 'Spine02', 'Spine01', 'Spine'].forEach(n => { if (boneIndex[n] !== undefined) U.torsoB.value[boneIndex[n]] = 1; });
-    window.Fig3D = { pose, render, tune: (u, f) => { GU = u; GF = f; } };
+    window.Fig3D = { pose, render };
     dispatchEvent(new Event('fig3d-ready'));
   }, undefined, () => { /* model failed to load: the canvas mannequin stays */ });
+
+  // ---- fingers ----
+  // The model's hands have no finger bones. Measure each hand in the mesh's own coordinates (wrist, the way the
+  // fingers point, the way the palm faces) so the shader can roll the fingers round a handle.
+  const HAND = {};
+  function measureHands() {
+    const g = mesh.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
+    const bindInv = mesh.bindMatrix.clone().invert(), toAttr = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld).invert();
+    ['LeftHand', 'RightHand'].forEach((name, k) => {
+      const bi = boneIndex[name], v = new THREE.Vector3(), pts = [];
+      for (let i = 0; i < P.count; i++) {
+        let w = 0; for (let c = 0; c < 4; c++) if (SI.getComponent(i, c) === bi) w += SW.getComponent(i, c);
+        if (w > 0.6) pts.push(v.fromBufferAttribute(P, i).clone());
+      }
+      // wrist in mesh coordinates
+      const o = new THREE.Vector3().applyMatrix4(mesh.skeleton.boneInverses[bi].clone().invert()).applyMatrix4(bindInv);
+      const mean = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+      const d = mean.clone().sub(o).normalize();
+      // palm normal: the thinnest direction across the hand, signed to face the rest-pose palm
+      const e1 = new THREE.Vector3(1, 0, 0); if (Math.abs(e1.dot(d)) > 0.9) e1.set(0, 1, 0);
+      e1.sub(d.clone().multiplyScalar(e1.dot(d))).normalize(); const e2 = new THREE.Vector3().crossVectors(d, e1);
+      let a = 0, b = 0, c = 0; pts.forEach(p => { const q = p.clone().sub(mean), x = q.dot(e1), y = q.dot(e2); a += x * x; b += x * y; c += y * y; });
+      const ang = 0.5 * Math.atan2(2 * b, a - c) + Math.PI / 2;        // axis of least spread
+      const n = e1.clone().multiplyScalar(Math.cos(ang)).add(e2.clone().multiplyScalar(Math.sin(ang)));
+      if (n.dot(PALM.clone().applyMatrix3(toAttr).normalize()) < 0) n.negate();
+      B[name].userData.palm = n.clone().transformDirection(mesh.matrixWorld);
+      let smax = 0, hm = 0; pts.forEach(p => { const q = p.clone().sub(o); smax = Math.max(smax, q.dot(d)); hm += q.dot(n); }); hm /= pts.length;
+      HAND[name] = { k, bi, o, d, n, smax, hm };
+    });
+    const L = HAND.LeftHand;
+    // knuckles at 52% of the hand; curl centre a little out from the palm; wrap up to ~230 degrees
+    const sk = 0.52 * L.smax, R = 0.13 * L.smax;
+    U.fK.value.set(sk, L.hm + R, R, 4.0);
+    ['LeftHand', 'RightHand'].forEach(n => { const H = HAND[n]; U.fIdx.value[H.k] = H.bi; U.fO.value[H.k].copy(H.o); U.fD.value[H.k].copy(H.d); U.fN.value[H.k].copy(H.n); });
+  }
+  // A point given in a hand's mesh coordinates, where it is now in the world.
+  const tmpM = new THREE.Matrix4();
+  function handPoint(name, p) {
+    const H = HAND[name]; mesh.updateMatrixWorld(true);
+    tmpM.copy(mesh.matrixWorld).multiply(mesh.bindMatrixInverse).multiply(B[name].matrixWorld).multiply(mesh.skeleton.boneInverses[H.bi]).multiply(mesh.bindMatrix);
+    return p.clone().applyMatrix4(tmpM);
+  }
+  // The middle of the curled fingers: where a handle sits.
+  const fistCentre = name => { const H = HAND[name], K = U.fK.value; return handPoint(name, H.o.clone().addScaledVector(H.d, K.x).addScaledVector(H.n, K.y)); };
 
   // ---- posing ----
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion();
@@ -106,13 +179,13 @@ if (renderer) {
     bone.updateMatrixWorld(true);
   }
   const wp = b => b.getWorldPosition(new THREE.Vector3());
-    const CURL = 0.85, gripped = new Set(), PALM = new THREE.Vector3(0, -1, 0);   // palms face down in the rest pose
+    const CURL = 0.25, gripped = new Set(), PALM = new THREE.Vector3(0, -1, 0);   // palms face down in the rest pose
   // Close the hand round a handle running along axisW (or just close it, if there is no handle direction).
   // The forearm turns so the palm faces the handle, preferring palms toward `prefer` (e.g. forward on a bar).
   function curl(hand, fore, axisW, prefer) {
     const u = wp(hand).sub(wp(fore)).normalize();
     hand.getWorldQuaternion(q1);
-    const n = PALM.clone().applyQuaternion(q1.clone().multiply(hand.userData.restInv)); n.sub(u.clone().multiplyScalar(n.dot(u))).normalize();
+    const n = (hand.userData.palm || PALM).clone().applyQuaternion(q1.clone().multiply(hand.userData.restInv)); n.sub(u.clone().multiplyScalar(n.dot(u))).normalize();
     let a = axisW ? V(axisW) : null;
     if (a) { a.sub(u.clone().multiplyScalar(a.dot(u))); if (a.lengthSq() < 1e-6) a = null; }
     a = a ? a.normalize() : new THREE.Vector3().crossVectors(u, n).normalize();
@@ -124,22 +197,21 @@ if (renderer) {
     q3.setFromAxisAngle(a, CURL);
     hand.getWorldQuaternion(q1); hand.parent.getWorldQuaternion(q2);
     hand.quaternion.copy(q2.invert().multiply(q3.multiply(q1))); hand.updateMatrixWorld(true);
-    gripped.add(hand); hand.userData.f = f.clone().applyAxisAngle(a, CURL); hand.userData.u = u.clone().applyAxisAngle(a, CURL);
+    gripped.add(hand); if (HAND[hand.name]) U.fAmt.value[HAND[hand.name].k] = 1; hand.userData.f = f.clone().applyAxisAngle(a, CURL); hand.userData.u = u.clone().applyAxisAngle(a, CURL);
   }
   // Where the hand holds things: in the palm. A hooked hand holds the bar just above and in front of the wrist.
   const grip = (hand, fore) => {
     const h = wp(hand);
-    if (gripped.has(hand)) return h.add(hand.userData.u.clone().multiplyScalar(GU * SCALE)).add(hand.userData.f.clone().multiplyScalar(GF * SCALE));
+    if (gripped.has(hand)) return fistCentre(hand.name);
     return h.clone().add(h.clone().sub(wp(fore)).normalize().multiplyScalar(0.075 * SCALE));
   };
-  let GU = 0.065, GF = 0.03;   // along the bent hand, then out from the palm
   const arr = v => [v.x, v.y, v.z];
   const basis = new THREE.Matrix4(), restHips = new THREE.Quaternion();
 
   // Pose her to the rig's joints, pin her to the rig's still point, then write her real joint
   // positions back into J so dumbbells, bars and bands are drawn where her hands and feet are.
   function pose(J, anchor, wrap) {
-    rest.forEach((q, b) => b.quaternion.copy(q)); gripped.clear();
+    rest.forEach((q, b) => b.quaternion.copy(q)); gripped.clear(); U.fAmt.value[0] = U.fAmt.value[1] = 0;
     root.position.set(0, 0, 0); root.updateMatrixWorld(true);
     // Pelvis and torso orientation from the rig's frame (R = her left, U = up the spine, F = forward).
     basis.makeBasis(V(J.R), V(J.U), V(J.F));
