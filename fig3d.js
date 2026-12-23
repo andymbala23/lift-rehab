@@ -28,17 +28,60 @@ if (renderer) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
 
   const root = new THREE.Group(); scene.add(root);
-  // Bars she grips are drawn in 3D so her hands can wrap round them.
-  const steel = new THREE.MeshStandardMaterial({ color: 0xd5d9df, metalness: 0.9, roughness: 0.28 });
-  const bars = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24), steel); m.visible = false; scene.add(m); return m; });
-  const yAxis = new THREE.Vector3(0, 1, 0);
-  const iron = new THREE.MeshStandardMaterial({ color: 0x22345e, metalness: 0.55, roughness: 0.35 });
-  const dbs = Array.from({ length: 2 }, () => {
-    const g = new THREE.Group(), cyl = (r, h, y, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), m); c.position.y = y; g.add(c); };
-    cyl(1.3, 22, 0, steel);
-    [-1, 1].forEach(k => { cyl(7.4, 3, 8.5 * k, iron); cyl(6.2, 2.4, 11.2 * k, iron); });
-    g.visible = false; scene.add(g); return g;
-  });
+  // Equipment is built in 3D with her, so benches, bars, bands and weights overlap her correctly from every angle.
+  const mats = {
+    steel: new THREE.MeshStandardMaterial({ color: 0xd5d9df, metalness: 0.9, roughness: 0.28 }),
+    cable: new THREE.MeshStandardMaterial({ color: 0xaeb4bd, metalness: 0.7, roughness: 0.4 }),
+    iron: new THREE.MeshStandardMaterial({ color: 0x3c414a, metalness: 0.6, roughness: 0.5 }),
+    post: new THREE.MeshStandardMaterial({ color: 0x4a505a, metalness: 0.5, roughness: 0.5 }),
+    pad: new THREE.MeshStandardMaterial({ color: 0x2b2f37, metalness: 0, roughness: 0.75 }),
+    box: new THREE.MeshStandardMaterial({ color: 0x2f343d, metalness: 0, roughness: 0.8 }),
+    plate: new THREE.MeshStandardMaterial({ color: 0x22345e, metalness: 0.55, roughness: 0.35 }),
+    band: new THREE.MeshStandardMaterial({ color: 0xf0b400, metalness: 0, roughness: 0.55 }),
+  };
+  const yAxis = new THREE.Vector3(0, 1, 0), CYL = new THREE.CylinderGeometry(1, 1, 1, 28), BALL = new THREE.SphereGeometry(1, 20, 14), CUBE = new THREE.BoxGeometry(1, 1, 1);
+  const mk = (g, m) => new THREE.Mesh(g, m), v3 = a => new THREE.Vector3(a[0], a[1], a[2]);
+  const build = {
+    line: () => { const g = new THREE.Group(); g.add(mk(CYL, mats.iron), mk(BALL, mats.iron), mk(BALL, mats.iron)); return g; },
+    slab: () => mk(CUBE, mats.pad), box: () => mk(CUBE, mats.box),
+    band: () => mk(new THREE.BufferGeometry(), mats.band),
+    plate: () => { const g = new THREE.Group(), c = mk(CYL, mats.plate), hub = mk(CYL, mats.steel); c.scale.set(1, 3, 1); hub.scale.set(0.16, 3.6, 0.16); g.add(c, hub); return g; },
+    db: () => {
+      const g = new THREE.Group(), cyl = (r, h, y, m) => { const c = mk(CYL, m); c.scale.set(r, h, r); c.position.y = y; g.add(c); };
+      cyl(1.3, 22, 0, mats.steel); [-1, 1].forEach(k => { cyl(7.4, 3, 8.5 * k, mats.plate); cyl(6.2, 2.4, 11.2 * k, mats.plate); }); return g;
+    },
+  };
+  const place = {
+    line: (g, q) => {
+      const a = v3(q.a), b = v3(q.b), d = b.clone().sub(a), L = d.length() || 0.01, r = (q.w || 4) / 2, m = mats[q.c] || mats.iron, [c, e1, e2] = g.children;
+      c.position.copy(a).addScaledVector(d, 0.5); c.quaternion.setFromUnitVectors(yAxis, d.multiplyScalar(1 / L)); c.scale.set(r, L, r);
+      e1.position.copy(a); e2.position.copy(b); e1.scale.setScalar(r); e2.scale.setScalar(r); g.children.forEach(x => { x.material = m; });
+    },
+    slab: (g, q) => {      // a flat pad from a to b, q.wide across, with its face toward q.face
+      const a = v3(q.a), d = v3(q.b).sub(a), L = d.length(), y = d.clone().normalize(), f = v3(q.face); f.sub(y.clone().multiplyScalar(f.dot(y))).normalize();
+      g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, f), y, f));
+      g.position.copy(a).addScaledVector(d, 0.5).addScaledVector(f, -3); g.scale.set(q.wide, L, 6);
+    },
+    box: (g, q) => { g.position.copy(v3(q.c3)); g.scale.set(q.sz[0] * 2, q.sz[1] * 2, q.sz[2] * 2); },
+    band: (g, q) => {
+      const a = v3(q.a), b = v3(q.b), L = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5); mid.y -= Math.max(0, (q.slack || 62) - L) * 0.4;
+      const ctl = mid.multiplyScalar(2).sub(a.clone().add(b).multiplyScalar(0.5));
+      g.geometry.dispose(); g.geometry = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, ctl, b), 18, Math.max(0.8, Math.min(1.9, 1.7 * 46 / Math.max(L, 20))), 8);
+    },
+    plate: (g, q) => { g.position.copy(v3(q.at)); g.quaternion.setFromUnitVectors(yAxis, v3(q.axis).normalize()); g.scale.set(q.r, 1, q.r); },
+    db: (g, q) => { g.position.copy(v3(q.at)); g.quaternion.setFromUnitVectors(yAxis, v3(q.axis).normalize()); },
+  };
+  const pool = {};
+  function drawProps(props) {
+    const used = {};
+    (props || []).forEach(q => {
+      const t = q.t === 'line' && q.wide ? 'slab' : q.t; if (!build[t]) return;
+      const list = pool[t] || (pool[t] = []), i = used[t] || 0; used[t] = i + 1;
+      if (!list[i]) { list[i] = build[t](); list[i].traverse(o => { o.frustumCulled = false; }); scene.add(list[i]); }
+      list[i].visible = true; place[t](list[i], q);
+    });
+    Object.keys(pool).forEach(t => pool[t].forEach((g, i) => { if (i >= (used[t] || 0)) g.visible = false; }));
+  }
   const B = {}, rest = new Map(), boneIndex = {};
   let mesh = null;
 
@@ -116,6 +159,12 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     root.updateMatrixWorld(true);
     ['LeftHand', 'RightHand'].forEach(n => { B[n].userData.restInv = B[n].getWorldQuaternion(new THREE.Quaternion()).invert(); });
     measureHands();
+    // Each limb bone's sideways (knees) or forward (elbows) direction at rest, so joints hinge the way the mesh was built.
+    ['UpLeg', 'Leg'].forEach(b => ['Left', 'Right'].forEach(M => { const x = B[M + b]; x.userData.hinge = new THREE.Vector3(1, 0, 0).applyQuaternion(x.getWorldQuaternion(new THREE.Quaternion()).invert()); }));
+    ['Left', 'Right'].forEach(M => { const x = B[M + 'Arm']; x.userData.hinge = new THREE.Vector3(0, 0, 1).applyQuaternion(x.getWorldQuaternion(new THREE.Quaternion()).invert());
+      ['Foot', 'ToeBase'].forEach(b => { B[M + b].userData.rw = B[M + b].getWorldQuaternion(new THREE.Quaternion()); });
+      B[M + 'Foot'].userData.toe = B[M + 'ToeBase'].getWorldPosition(new THREE.Vector3()).sub(B[M + 'Foot'].getWorldPosition(new THREE.Vector3()));
+      LEN[M] = { ua: dist(M + 'Arm', M + 'ForeArm'), fa: dist(M + 'ForeArm', M + 'Hand'), th: dist(M + 'UpLeg', M + 'Leg'), sn: dist(M + 'Leg', M + 'Foot') }; });
     ['Hips', 'Spine02', 'Spine01', 'Spine'].forEach(n => { if (boneIndex[n] !== undefined) U.torsoB.value[boneIndex[n]] = 1; });
     window.Fig3D = { pose, render };
     dispatchEvent(new Event('fig3d-ready'));
@@ -124,7 +173,7 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
   // ---- fingers ----
   // The model's hands have no finger bones. Measure each hand in the mesh's own coordinates (wrist, the way the
   // fingers point, the way the palm faces) so the shader can roll the fingers round a handle.
-  const HAND = {};
+  const HAND = {}, LEN = {}, dist = (a, b) => B[a].getWorldPosition(new THREE.Vector3()).distanceTo(B[b].getWorldPosition(new THREE.Vector3()));
   function measureHands() {
     const g = mesh.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
     const bindInv = mesh.bindMatrix.clone().invert(), toAttr = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld).invert();
@@ -146,8 +195,11 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
       const n = e1.clone().multiplyScalar(Math.cos(ang)).add(e2.clone().multiplyScalar(Math.sin(ang)));
       if (n.dot(PALM.clone().applyMatrix3(toAttr).normalize()) < 0) n.negate();
       B[name].userData.palm = n.clone().transformDirection(mesh.matrixWorld);
+      B[name].userData.fingers = d.clone().transformDirection(mesh.matrixWorld);
       let smax = 0, hm = 0; pts.forEach(p => { const q = p.clone().sub(o); smax = Math.max(smax, q.dot(d)); hm += q.dot(n); }); hm /= pts.length;
-      HAND[name] = { k, bi, o, d, n, smax, hm };
+      // how far the palm's surface is from the hand's middle, for pressing it flat on things
+      const th = pts.map(p => p.clone().sub(o)).filter(q => q.dot(d) > 0.25 * smax && q.dot(d) < 0.6 * smax).map(q => q.dot(n)).sort((x, y) => x - y);
+      HAND[name] = { k, bi, o, d, n, smax, hm, th: th[Math.floor(th.length * 0.9)] };
     });
     const L = HAND.LeftHand;
     // knuckles at 52% of the hand; curl centre a little out from the palm; wrap up to ~230 degrees
@@ -179,7 +231,7 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     bone.updateMatrixWorld(true);
   }
   const wp = b => b.getWorldPosition(new THREE.Vector3());
-    const CURL = 0.25, gripped = new Set(), PALM = new THREE.Vector3(0, -1, 0);   // palms face down in the rest pose
+  const CURL = 0.25, gripped = new Set(), PALM = new THREE.Vector3(0, -1, 0);   // palms face down in the rest pose
   // Close the hand round a handle running along axisW (or just close it, if there is no handle direction).
   // The forearm turns so the palm faces the handle, preferring palms toward `prefer` (e.g. forward on a bar).
   function curl(hand, fore, axisW, prefer) {
@@ -188,6 +240,7 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     const n = (hand.userData.palm || PALM).clone().applyQuaternion(q1.clone().multiply(hand.userData.restInv)); n.sub(u.clone().multiplyScalar(n.dot(u))).normalize();
     let a = axisW ? V(axisW) : null;
     if (a) { a.sub(u.clone().multiplyScalar(a.dot(u))); if (a.lengthSq() < 1e-6) a = null; }
+    if (!a && prefer) { a = new THREE.Vector3().crossVectors(u, V(prefer)); if (a.lengthSq() < 1e-4) a = null; }
     a = a ? a.normalize() : new THREE.Vector3().crossVectors(u, n).normalize();
     const f = new THREE.Vector3().crossVectors(a, u);            // the way the palm will face
     if (f.dot(prefer ? V(prefer) : n) < 0) { a.negate(); f.negate(); }
@@ -198,6 +251,7 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     hand.getWorldQuaternion(q1); hand.parent.getWorldQuaternion(q2);
     hand.quaternion.copy(q2.invert().multiply(q3.multiply(q1))); hand.updateMatrixWorld(true);
     gripped.add(hand); if (HAND[hand.name]) U.fAmt.value[HAND[hand.name].k] = 1; hand.userData.f = f.clone().applyAxisAngle(a, CURL); hand.userData.u = u.clone().applyAxisAngle(a, CURL);
+    return tw;
   }
   // Where the hand holds things: in the palm. A hooked hand holds the bar just above and in front of the wrist.
   const grip = (hand, fore) => {
@@ -206,44 +260,128 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     return h.clone().add(h.clone().sub(wp(fore)).normalize().multiplyScalar(0.075 * SCALE));
   };
   const arr = v => [v.x, v.y, v.z];
-  const basis = new THREE.Matrix4(), restHips = new THREE.Quaternion();
+  const basis = new THREE.Matrix4();
+  // Give a bone a world orientation.
+  function orient(bone, q) { bone.parent.getWorldQuaternion(q2); bone.quaternion.copy(q2.invert().multiply(q)); bone.updateMatrixWorld(true); }
+  // Turn a bone about its own length (axis) so its hinge direction lines up with want.
+  function twistTo(bone, axis, want, amt, max) {
+    const h = bone.userData.hinge.clone().applyQuaternion(bone.getWorldQuaternion(q1)); h.addScaledVector(axis, -h.dot(axis));
+    const w = want.clone().addScaledVector(axis, -want.dot(axis)); if (h.lengthSq() < 1e-4 || w.lengthSq() < 1e-4) return;
+    h.normalize(); w.normalize();
+    let t = Math.atan2(new THREE.Vector3().crossVectors(h, w).dot(axis), h.dot(w)); t = Math.max(-max, Math.min(max, t)) * amt;
+    bone.getWorldQuaternion(q1); orient(bone, new THREE.Quaternion().setFromAxisAngle(axis, t).multiply(q1));
+  }
+  const smooth = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // Two-bone reach: bend A (length a) and B (length b) so the end lands on target, with the joint toward pole.
+  function reach(A, M, a, b, target, pole) {
+    const S = wp(A), d = target.clone().sub(S), L = Math.max(Math.abs(a - b) + 0.05, Math.min(a + b - 0.05, d.length())), u = d.normalize();
+    const ca = Math.max(-1, Math.min(1, (a * a + L * L - b * b) / (2 * a * L))), sa = Math.sqrt(1 - ca * ca);
+    const v = pole.clone().addScaledVector(u, -pole.dot(u)); if (v.lengthSq() < 1e-6) v.set(0, 0, 1).addScaledVector(u, -u.z); v.normalize();
+    const mid = S.clone().addScaledVector(u, a * ca).addScaledVector(v, a * sa), end = S.clone().addScaledVector(u, L);
+    aim(A, M, arr(S), arr(mid));
+    return { mid, end, v, bend: sa };
+  }
+  // Lay a hand flat: palm facing n, fingers along d. The forearm rolls to match so the wrist only bends.
+  function layFlat(hand, fore, n, d) {
+    const N = V(n).normalize(), D = V(d); D.addScaledVector(N, -D.dot(N)).normalize();
+    const u = wp(hand).sub(wp(fore)).normalize();
+    hand.quaternion.copy(rest.get(hand)); hand.updateMatrixWorld(true); hand.getWorldQuaternion(q1);
+    const now = hand.userData.palm.clone().applyQuaternion(q1.clone().multiply(hand.userData.restInv)); now.addScaledVector(u, -now.dot(u)).normalize();
+    const f = N.clone().applyQuaternion(q3.setFromUnitVectors(D, u)); f.addScaledVector(u, -f.dot(u)).normalize();
+    const tw = Math.atan2(new THREE.Vector3().crossVectors(now, f).dot(u), now.dot(f));
+    fore.getWorldQuaternion(q1); orient(fore, new THREE.Quaternion().setFromAxisAngle(u, tw).multiply(q1));
+    const d0 = hand.userData.fingers, n0 = hand.userData.palm.clone().addScaledVector(d0, -hand.userData.palm.dot(d0)).normalize();
+    const A = new THREE.Matrix4().makeBasis(d0, n0, new THREE.Vector3().crossVectors(d0, n0)), C = new THREE.Matrix4().makeBasis(D, N, new THREE.Vector3().crossVectors(D, N));
+    const q = new THREE.Quaternion().setFromRotationMatrix(C.multiply(A.transpose()));
+    orient(hand, q.multiply(hand.userData.restInv.clone().invert()));
+    return tw;
+  }
+  const palmPoint = name => { const H = HAND[name]; return handPoint(name, H.o.clone().addScaledVector(H.d, 0.4 * H.smax).addScaledVector(H.n, H.th)); };
 
-  // Pose her to the rig's joints, pin her to the rig's still point, then write her real joint
-  // positions back into J so dumbbells, bars and bands are drawn where her hands and feet are.
-  function pose(J, anchor, wrap) {
+  // Pose her to the rig's frame: hips where the rig has them, spine along its curve, then hands and feet reach their
+  // targets with her own limb lengths. Her real joint positions go back into J for equipment, glow and motion paths.
+  const BALL_Y = 4.4;                              // height of the ball of the foot when she stands
+  function pose(J) {
     rest.forEach((q, b) => b.quaternion.copy(q)); gripped.clear(); U.fAmt.value[0] = U.fAmt.value[1] = 0;
     root.position.set(0, 0, 0); root.updateMatrixWorld(true);
-    // Pelvis and torso orientation from the rig's frame (R = her left, U = up the spine, F = forward).
-    basis.makeBasis(V(J.R), V(J.U), V(J.F));
-    q3.setFromRotationMatrix(basis);
-    B.Hips.parent.getWorldQuaternion(q2); restHips.copy(rest.get(B.Hips));
-    q1.copy(q2).multiply(restHips);                  // her rest world orientation (facing +Z)
-    B.Hips.quaternion.copy(q2.clone().invert().multiply(q3.multiply(q1)));
-    B.Hips.updateMatrixWorld(true);
-    const ch = J.ch;
-    aim(B.Spine02, B.Spine01, J.pel, ch); aim(B.Spine01, B.Spine, J.pel, ch); aim(B.Spine, B.neck, J.pel, ch);
-    aim(B.neck, B.Head, ch, J.head);
+    const HF = J.hipsF || J;
+    basis.makeBasis(V(HF.R), V(HF.U), V(HF.F));
+    B.Hips.getWorldQuaternion(q1);
+    orient(B.Hips, new THREE.Quaternion().setFromRotationMatrix(basis).multiply(q1.clone()));
+    const O = [0, 0, 0];
+    aim(B.Spine02, B.Spine01, O, J.spine[0]); aim(B.Spine01, B.Spine, O, J.spine[1]); aim(B.Spine, B.neck, O, J.spine[2]);
+    aim(B.neck, B.Head, J.ch, J.head);
+    const hipMid = () => wp(B.LeftUpLeg).add(wp(B.RightUpLeg)).multiplyScalar(0.5);
+    root.position.copy(V(J.pel).sub(hipMid())); root.updateMatrixWorld(true);
+
+    // Feet. A planted foot stands on its sole, or on the ball of the foot as the heel lifts.
+    const Fh = V(J.Fh).normalize(), Rh = V(J.Rh).normalize(), feet = {};
+    let drop = 0;
     for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
-      aim(B[M + 'Arm'], B[M + 'ForeArm'], J['sh' + n], J['e' + n]);
-      aim(B[M + 'ForeArm'], B[M + 'Hand'], J['e' + n], J['h' + n]);
-      const hold = J.holds && J.holds[n];
-      if (hold) curl(B[M + 'Hand'], B[M + 'ForeArm'], Array.isArray(hold) ? hold : null, wrap ? wrap[n] : null);
-      aim(B[M + 'UpLeg'], B[M + 'Leg'], J['hip' + n], J['k' + n]);
-      aim(B[M + 'Leg'], B[M + 'Foot'], J['k' + n], J['f' + n]);
-      aim(B[M + 'Foot'], B[M + 'ToeBase'], J['f' + n], J['t' + n]);
+      const g = J.foot[n], toe = B[M + 'Foot'].userData.toe, L = LEN[M];
+      if (g.plant) {
+        const heel = g.heel != null ? g.heel : Math.max(0, Math.min(1.1, (g.at[1] - 8) * 0.085));
+        const yaw = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Rh, yAxis, Fh)), tilt = new THREE.Quaternion().setFromAxisAngle(Rh, heel);
+        const flatToe = toe.clone().applyQuaternion(yaw), q = tilt.clone().multiply(yaw);
+        const ball = new THREE.Vector3(g.at[0], 0, g.at[2]).add(flatToe); ball.y = BALL_Y + g.air;
+        feet[n] = { ankle: ball.clone().sub(toe.clone().applyQuaternion(q)), q: q.clone().multiply(B[M + 'Foot'].userData.rw), toes: yaw.clone().multiply(B[M + 'ToeBase'].userData.rw).slerp(q.clone().multiply(B[M + 'ToeBase'].userData.rw), smooth(g.air, 0, 7)) };
+        const h = wp(B[M + 'UpLeg']), a = feet[n].ankle, max = (L.th + L.sn) * 0.998, dx = Math.hypot(h.x - a.x, h.z - a.z);
+        if (h.distanceTo(a) > max && dx < max && h.y > a.y) drop = Math.max(drop, h.y - a.y - Math.sqrt(max * max - dx * dx));
+      } else feet[n] = { ankle: V(J['f' + n]) };
     }
-    // Pin: feet on the floor, hands on the bar, or hips on the bench, whichever the exercise keeps still.
-    let have, want;
-    if (anchor === 'hands') { have = grip(B.LeftHand, B.LeftForeArm).add(grip(B.RightHand, B.RightForeArm)).multiplyScalar(0.5); want = V(J.ha).add(V(J.hb)).multiplyScalar(0.5); }
-    else if (anchor === 'pel') { have = wp(B.LeftUpLeg).add(wp(B.RightUpLeg)).multiplyScalar(0.5); want = V(J.pel); }
-    else { have = wp(B.LeftFoot).add(wp(B.RightFoot)).multiplyScalar(0.5); want = V(J.fa).add(V(J.fb)).multiplyScalar(0.5); }
-    root.position.copy(want.sub(have)); root.updateMatrixWorld(true);
+    root.position.y -= drop; root.updateMatrixWorld(true);
+    for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
+      const up = B[M + 'UpLeg'], leg = B[M + 'Leg'], foot = B[M + 'Foot'], toeB = B[M + 'ToeBase'], L = LEN[M], ft = feet[n];
+      const r = reach(up, leg, L.th, L.sn, ft.ankle, V(J.kpole[n]));
+      const t = r.mid.clone().sub(wp(up)).normalize(), side = new THREE.Vector3().crossVectors(r.v, t), amt = smooth(r.bend, 0.12, 0.4);
+      twistTo(up, t, side, amt, 1.4);
+      aim(leg, foot, arr(r.mid), arr(r.end));
+      const s = r.end.clone().sub(r.mid).normalize(); twistTo(leg, s, side, amt, 0.6);
+      if (ft.q) { orient(foot, ft.q.clone()); if (ft.toes) orient(toeB, ft.toes.clone()); }
+      else {
+        // Free foot: toes along the rig's toe direction, sole square to the shin.
+        const T = V(J['t' + n]).sub(V(J['f' + n])).normalize(); let X = new THREE.Vector3().crossVectors(T, s);
+        if (X.length() < 0.25) X = side.clone(); X.addScaledVector(T, -X.dot(T)).normalize(); if (X.dot(side) < 0) X.negate();
+        T.applyAxisAngle(X, 0.35);
+        const t0 = foot.userData.toe.clone(); t0.x = 0; t0.normalize(); const x0 = new THREE.Vector3(1, 0, 0);
+        const A = new THREE.Matrix4().makeBasis(x0, t0, new THREE.Vector3().crossVectors(x0, t0)), C = new THREE.Matrix4().makeBasis(X, T, new THREE.Vector3().crossVectors(X, T));
+        orient(foot, new THREE.Quaternion().setFromRotationMatrix(C.multiply(A.transpose())).multiply(foot.userData.rw));
+      }
+    }
+
+    // Arms. The shoulder blade follows the arm up and forward, then the arm reaches so the fist (or flat palm) lands on target.
+    for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
+      const cl = B[M + 'Shoulder'], arm = B[M + 'Arm'], fore = B[M + 'ForeArm'], hand = B[M + 'Hand'], L = LEN[M];
+      const want = V(J['t3' + n]), pole = V(J.epole[n]), flat = J.flat[n], hold = J.holds[n];
+      const c0 = wp(arm).sub(wp(cl)).normalize(), u = want.clone().sub(wp(arm)).normalize(), up = u.dot(V(J.U)); if (up < 0) u.addScaledVector(V(J.U), -up);
+      const c = c0.clone().addScaledVector(u, 0.28).addScaledVector(V(J.F), J.scap);
+      aim(cl, arm, O, arr(c));
+      let wrist = want.clone(), carry = 0;           // carry: the upper arm's share of the forearm's turn when the arm is straight
+      for (let k = 0; k < 24; k++) {                  // settle: turning the hand moves the fist, which moves the wrist
+        arm.quaternion.copy(rest.get(arm)); arm.updateMatrixWorld(true);
+        const r = reach(arm, fore, L.ua, L.fa, wrist, pole);
+        const t = r.mid.clone().sub(wp(arm)).normalize();
+        twistTo(arm, t, r.v.clone().negate(), 1, 4);      // the elbow always hinges away from its pole, even when the arm is straight
+        if (carry) orient(arm, new THREE.Quaternion().setFromAxisAngle(t, carry).multiply(arm.getWorldQuaternion(q1)));
+        fore.quaternion.copy(rest.get(fore)); fore.updateMatrixWorld(true);
+        aim(fore, hand, arr(r.mid), arr(r.end));
+        hand.quaternion.copy(rest.get(hand)); hand.updateMatrixWorld(true);
+        let tw = 0;
+        if (flat) tw = layFlat(hand, fore, flat.n, flat.d);
+        else if (hold) tw = curl(hand, fore, Array.isArray(hold) ? hold : null, J.palm[n]);
+        tw += carry; const c2 = 0.8 * Math.sin(tw) * (1 - smooth(r.bend, 0.35, 0.8)), dc = c2 - carry;      // sin: no jump when the turn passes 180°
+        const got = flat ? palmPoint(hand.name) : grip(hand, fore);
+        const next = wp(hand).add(want).sub(got), dw = next.sub(wrist);
+        if (k > 2 && dw.length() < 0.15 && Math.abs(dc) < 0.01) break;
+        wrist.addScaledVector(dw, 0.6); carry += dc * 0.6;
+      }
+    }
     // Her joints, back into the rig.
     for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
-      J['sh' + n] = arr(wp(B[M + 'Arm'])); J['e' + n] = arr(wp(B[M + 'ForeArm'])); J['h' + n] = arr(grip(B[M + 'Hand'], B[M + 'ForeArm']));
+      J['sh' + n] = arr(wp(B[M + 'Arm'])); J['e' + n] = arr(wp(B[M + 'ForeArm'])); J['h' + n] = arr(J.flat[n] ? palmPoint(M + 'Hand') : grip(B[M + 'Hand'], B[M + 'ForeArm']));
       J['hip' + n] = arr(wp(B[M + 'UpLeg'])); J['k' + n] = arr(wp(B[M + 'Leg'])); J['f' + n] = arr(wp(B[M + 'Foot'])); J['t' + n] = arr(wp(B[M + 'ToeBase']));
     }
-    J.pel = arr(wp(B.LeftUpLeg).add(wp(B.RightUpLeg)).multiplyScalar(0.5));
+    J.pel = arr(hipMid());
     J.ch = arr(wp(B.neck)); J.head = arr(wp(B.Head));
     return J;
   }
@@ -279,15 +417,7 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     });
     U.rCount.value = rg.length;
     U.hlAmt.value = 0.25 + 0.75 * (view.p ?? 0.5);
-    bars.forEach((m, i) => {
-      const q = (view.bars || [])[i]; m.visible = !!q; if (!q) return;
-      const a = V(q.a), d = V(q.b).sub(a), L = d.length();
-      m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(yAxis, d.normalize()); m.scale.set(q.w / 2, L, q.w / 2);
-    });
-    dbs.forEach((g, i) => {
-      const q = (view.dbs || [])[i]; g.visible = !!q; if (!q) return;
-      g.position.copy(V(q.at)); g.quaternion.setFromUnitVectors(yAxis, V(q.axis).normalize());
-    });
+    drawProps(view.props);
     renderer.render(scene, camera);
     ctx.drawImage(renderer.domElement, 0, bufH - h, w, h, 0, 0, view.W, view.H);
   }
