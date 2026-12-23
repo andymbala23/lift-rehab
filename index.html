@@ -209,6 +209,8 @@ body{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
 .unit button{height:44px;padding:0 18px;border:0;background:var(--card);font-weight:700}
 .unit button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .setr{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pick[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.setr+.setr{margin-top:10px}
 .setr p{flex-basis:100%;color:var(--mute);font-size:14px}
 </style>
 <main class="wrap" id="body"></main>
@@ -973,7 +975,7 @@ cv.addEventListener("pointerdown", e => { dragging = true; px = e.clientX; cv.se
 cv.addEventListener("pointermove", e => { if (!dragging) return; drag += (e.clientX - px) * 0.45; px = e.clientX; dirty = true; });
 ["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, () => { dragging = false; }));
 // When the 3D athlete has loaded, swap her in on the stage and the thumbnails.
-addEventListener("athlete-info", () => { if (window.Athlete.own && view.name === "log") render(); });
+addEventListener("athlete-info", () => { if (window.Athlete.list.length && view.name === "log") render(); });
 addEventListener("fig3d-ready", () => { fitC = null; dirty = true; paintThumbs($("body")); });
 
 // ---- Thumbnails ----
@@ -1137,8 +1139,9 @@ function renderLog() {
       <div class="setr"><button class="btn go" type="button" data-bk>Back up</button><button class="btn" type="button" data-rs>Restore</button><button class="btn" type="button" data-csv>Export CSV</button><input type="file" id="rsf" accept="application/json,.json" hidden>
         <p>${st.bk ? `Last backup ${esc(day(st.bk))}.` : "No backup yet."} ${st.h.length >= 5 && (!st.bk || st.bk < daysAgo(14)) ? "<b>Back up now:</b> s" : "S"}ave the file to iCloud Drive or Files. Restore it on any phone to get your log back.${persisted ? " This device keeps your data safe from automatic clearing." : ""}</p></div></section>
     <section class="days"><div class="sh"><h2>Athlete</h2></div>
-      <div class="setr"><button class="btn" type="button" data-ath>${window.Athlete?.own ? "Change file" : "Use my own file"}</button>${window.Athlete?.own ? '<button class="btn" type="button" data-ath0>Use the original</button>' : ""}<input type="file" id="athf" accept=".glb,model/gltf-binary,application/octet-stream" hidden>
-        <p>${window.Athlete?.own ? `Showing <b>${esc(window.Athlete.own)}</b>. ` : ""}Your own file stays on this device. It isn't uploaded or included in backups.</p></div></section>
+      ${window.Athlete?.list.length ? `<div class="setr" role="group" aria-label="Athlete on show">${["", ...window.Athlete.list].map(n => `<button class="btn pick" type="button" data-athu="${esc(n)}" aria-pressed="${(window.Athlete.own || "") === n}">${n ? esc(athName(n)) : "Original"}</button>`).join("")}</div>` : ""}
+      <div class="setr"><button class="btn" type="button" data-ath>${window.Athlete?.list.length ? "Add another" : "Use my own file"}</button>${window.Athlete?.own ? `<button class="btn" type="button" data-ath0>Remove ${esc(athName(window.Athlete.own))}</button>` : ""}<input type="file" id="athf" accept=".glb,model/gltf-binary,application/octet-stream" multiple hidden>
+        <p>${window.Athlete?.list.length ? "Tap a name to switch. " : ""}Your own files stay on this device. They aren't uploaded or included in backups.</p></div></section>
     <p class="rule">Finishing a session logs it here with each set's weight and reps. Use <b>+ Log</b> for anything you did outside the app.</p>`;
 }
 
@@ -1200,15 +1203,17 @@ function restore(file) {
     st = Object.assign({ c: {}, w: {}, cur: {}, h: [], t: {}, r: {}, u: "lb" }, d); fixState(); save(); keep(); render(); toast("Backup restored");
   }).catch(() => toast("That file isn't a Lift & Rehab backup"));
 }
-function useAthlete(file) {
-  toast("Loading athlete…");
+const athName = n => n.charAt(0).toUpperCase() + n.slice(1);
+// Add, switch or remove an athlete, then reload to show the result.
+function athlete(job, msg) {
+  toast(msg);
   if (!window.Athlete) { // the 3D part is still starting: carry on as soon as it's ready
-    const go = () => { clearTimeout(late); useAthlete(file); };
+    const go = () => { clearTimeout(late); athlete(job, msg); };
     const late = setTimeout(() => { removeEventListener("athlete-info", go); toast("The 3D athlete didn't load. Close the app fully, then open it again"); }, 20000);
     addEventListener("athlete-info", go, { once: true }); return;
   }
   keep();
-  (file ? window.Athlete.save(file) : window.Athlete.clear()).then(() => location.reload()).catch(e => toast(e instanceof Error && /\.glb|prepared/.test(e.message) ? e.message : "That file couldn't be saved here"));
+  job(window.Athlete).then(() => location.reload()).catch(e => toast(e instanceof Error && /\.glb|prepared/.test(e.message) ? e.message : "That couldn't be saved here"));
 }
 function setUnit(u) {
   if (u === st.u) return; const f = st.u; st.u = u;
@@ -1247,7 +1252,8 @@ document.addEventListener("click", ev => {
     if (t.dataset.bk !== undefined) { backup(); return; }
     if (t.dataset.rs !== undefined) { $("rsf").click(); return; }
     if (t.dataset.ath !== undefined) { $("athf").click(); return; }
-    if (t.dataset.ath0 !== undefined) { if (confirm("Go back to the original athlete? Your file is removed from this app, not from your phone.")) useAthlete(null); return; }
+    if (t.dataset.athu !== undefined) { if (t.dataset.athu !== (window.Athlete.own || "")) athlete(A => A.use(t.dataset.athu), "Switching athlete…"); return; }
+    if (t.dataset.ath0 !== undefined) { const n = window.Athlete.own; if (confirm(`Remove ${athName(n)} from this app? The file on your phone isn't touched.`)) athlete(A => A.remove(n), "Removing…"); return; }
     if (t.dataset.unit) { setUnit(t.dataset.unit); return; }
   }
   if (t.dataset.am) { const x = st.h.find(y => y.id === t.dataset.id); if (x) { x.am = t.dataset.am; save(); } toast(t.dataset.am === "worse" ? "Noted. Go lighter on those moves next time, or skip what pinches." : t.dataset.am === "ok" ? "Good. Keep the same loads, or add a little." : "Skipped"); render(); return; }
@@ -1279,7 +1285,7 @@ document.addEventListener("click", ev => {
 document.addEventListener("click", ev => { const g = ev.target.closest && ev.target.closest(".pt"); if (g) $("pv").textContent = g.dataset.pv; });
 document.addEventListener("keydown", ev => { const g = ev.target.closest && ev.target.closest(".pt"); if (g && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); $("pv").textContent = g.dataset.pv; } });
 document.addEventListener("change", ev => { if (ev.target.id === "rsf" && ev.target.files[0]) { restore(ev.target.files[0]); ev.target.value = ""; }
-  if (ev.target.id === "athf" && ev.target.files[0]) { useAthlete(ev.target.files[0]); ev.target.value = ""; } });
+  if (ev.target.id === "athf" && ev.target.files[0]) { const fs = [...ev.target.files]; athlete(async A => { for (const f of fs) await A.save(f); }, "Loading athlete…"); ev.target.value = ""; } });
 document.addEventListener("change", ev => { if (ev.target.id === "ds") $("dnw").hidden = ev.target.value !== "other"; });
 document.addEventListener("input", ev => {
   if (ev.target.id === "wt" && view.name === "session") { const it = ITEMS[view.key][st.cur[view.key] || 0]; st.w[it.id] = ev.target.value; save(); }
@@ -1299,7 +1305,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=13"></script>
+<script type="module" src="fig3d.js?v=14"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.

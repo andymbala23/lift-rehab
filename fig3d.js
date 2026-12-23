@@ -10,26 +10,36 @@ const SCALE = 108;                       // model metres -> rig units (the rig i
 const RED = new THREE.Color('#e2382c');
 const MAXR = 6;                          // torso muscle regions per exercise
 
-// Your own athlete: a prepared .glb kept only on this device (IndexedDB). It is never uploaded anywhere.
+// Your own athletes: prepared .glb files kept only on this device (IndexedDB), never uploaded anywhere.
+// Each is stored under 'a:<name>'; 'use' is the name of the one on show (none = the standard athlete).
 const NEED = ['Hips', 'Spine02', 'Spine01', 'Spine', 'neck', 'Head'].concat(...['Left', 'Right'].map(s => ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase'].map(b => s + b)));
 const db = (mode, fn) => new Promise((ok, no) => {
   const o = indexedDB.open('lift-rehab-athlete', 1); o.onerror = () => no(o.error);
   o.onupgradeneeded = () => o.result.createObjectStore('f');
   o.onsuccess = () => { const d = o.result, t = d.transaction('f', mode), r = fn(t.objectStore('f')); t.oncomplete = () => { d.close(); ok(r.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; };
 });
+const load = async () => {
+  const old = await db('readonly', s => s.get('glb'));      // the first version kept a single file: carry it over
+  if (old) await db('readwrite', s => { s.put(old, 'a:' + old.name); s.put(old.name, 'use'); return s.delete('glb'); });
+  const list = (await db('readonly', s => s.getAllKeys())).filter(k => k.startsWith('a:')).map(k => k.slice(2)), use = await db('readonly', s => s.get('use'));
+  return { list, own: list.includes(use) ? await db('readonly', s => s.get('a:' + use)) : null };
+};
 // Don't let slow phone storage hold up the app: after 5 seconds show the standard athlete.
-const own = await Promise.race([db('readonly', s => s.get('glb')).catch(() => null), new Promise(ok => setTimeout(ok, 5000, null))]);
+const { list, own } = await Promise.race([load().catch(() => null), new Promise(ok => setTimeout(ok, 5000, null))]) || { list: [], own: null };
 window.Athlete = {
   own: own ? own.name : null,
+  list,
   async save(file) {
     const buf = await file.arrayBuffer(), v = new DataView(buf);
     if (buf.byteLength < 20 || v.getUint32(0, true) !== 0x46546C67) throw new Error("That isn't a .glb file");
     const j = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, v.getUint32(12, true))));
     const has = new Set((j.nodes || []).map(n => n.name)), skinned = (j.nodes || []).filter(n => n.skin !== undefined && n.mesh !== undefined);
     if (NEED.some(n => !has.has(n)) || skinned.length !== 1 || j.meshes[skinned[0].mesh].primitives.length !== 1) throw new Error("That athlete isn't prepared for this app yet");
-    await db('readwrite', s => s.put({ name: file.name.replace(/\.glb$/i, ''), buf }, 'glb'));
+    const name = file.name.replace(/\.glb$/i, '');
+    await db('readwrite', s => { s.put({ name, buf }, 'a:' + name); return s.put(name, 'use'); });
   },
-  clear: () => db('readwrite', s => s.delete('glb')),
+  use: name => db('readwrite', s => name ? s.put(name, 'use') : s.delete('use')),
+  remove: name => db('readwrite', s => { s.delete('use'); return s.delete('a:' + name); }),
 };
 dispatchEvent(new Event('athlete-info'));
 
