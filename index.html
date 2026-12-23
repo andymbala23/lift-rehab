@@ -355,6 +355,7 @@ function camera(yaw, pitch) {
 
 function points(J) {
   const pts = ["pel", "ch", "head", "ha", "hb", "ea", "eb", "fa", "fb", "ta", "tb", "ka", "kb", "sha", "shb"].map(k => J[k]);
+  if (window.Fig3D?.tall) pts.push(add(J.head, mul(J.U, window.Fig3D.tall + 12)));
   J.props.forEach(q => { ["a", "b", "at", "c3"].forEach(k => q[k] && pts.push(q[k])); (q.pts || []).forEach(x => pts.push(x)); });
   return pts;
 }
@@ -972,6 +973,7 @@ cv.addEventListener("pointerdown", e => { dragging = true; px = e.clientX; cv.se
 cv.addEventListener("pointermove", e => { if (!dragging) return; drag += (e.clientX - px) * 0.45; px = e.clientX; dirty = true; });
 ["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, () => { dragging = false; }));
 // When the 3D athlete has loaded, swap her in on the stage and the thumbnails.
+addEventListener("athlete-info", () => { if (window.Athlete.own && view.name === "log") render(); });
 addEventListener("fig3d-ready", () => { fitC = null; dirty = true; paintThumbs($("body")); });
 
 // ---- Thumbnails ----
@@ -1134,6 +1136,9 @@ function renderLog() {
       <div class="setr"><span>Weight units</span><span class="unit" role="group" aria-label="Weight units">${["lb", "kg"].map(u => `<button type="button" data-unit="${u}" aria-pressed="${st.u === u}">${u}</button>`).join("")}</span></div>
       <div class="setr"><button class="btn go" type="button" data-bk>Back up</button><button class="btn" type="button" data-rs>Restore</button><button class="btn" type="button" data-csv>Export CSV</button><input type="file" id="rsf" accept="application/json,.json" hidden>
         <p>${st.bk ? `Last backup ${esc(day(st.bk))}.` : "No backup yet."} ${st.h.length >= 5 && (!st.bk || st.bk < daysAgo(14)) ? "<b>Back up now:</b> s" : "S"}ave the file to iCloud Drive or Files. Restore it on any phone to get your log back.${persisted ? " This device keeps your data safe from automatic clearing." : ""}</p></div></section>
+    <section class="days"><div class="sh"><h2>Athlete</h2></div>
+      <div class="setr"><button class="btn" type="button" data-ath>${window.Athlete?.own ? "Change file" : "Use my own file"}</button>${window.Athlete?.own ? '<button class="btn" type="button" data-ath0>Use the original</button>' : ""}<input type="file" id="athf" accept=".glb,model/gltf-binary,application/octet-stream" hidden>
+        <p>${window.Athlete?.own ? `Showing <b>${esc(window.Athlete.own)}</b>. ` : ""}Your own file stays on this device. It isn't uploaded or included in backups.</p></div></section>
     <p class="rule">Finishing a session logs it here with each set's weight and reps. Use <b>+ Log</b> for anything you did outside the app.</p>`;
 }
 
@@ -1195,6 +1200,11 @@ function restore(file) {
     st = Object.assign({ c: {}, w: {}, cur: {}, h: [], t: {}, r: {}, u: "lb" }, d); fixState(); save(); keep(); render(); toast("Backup restored");
   }).catch(() => toast("That file isn't a Lift & Rehab backup"));
 }
+function useAthlete(file) {
+  if (!window.Athlete) { toast("Still loading. Try again in a moment"); return; }
+  toast("Loading athlete…"); keep();
+  (file ? window.Athlete.save(file) : window.Athlete.clear()).then(() => location.reload()).catch(e => toast(e instanceof Error && /\.glb|prepared/.test(e.message) ? e.message : "That file couldn't be saved here"));
+}
 function setUnit(u) {
   if (u === st.u) return; const f = st.u; st.u = u;
   Object.keys(st.w).forEach(id => { const v = num(st.w[id]); if (v != null) st.w[id] = String(conv(v, f)); });
@@ -1231,6 +1241,8 @@ document.addEventListener("click", ev => {
     if (t.dataset.csv !== undefined) { if (!st.h.length) toast("Nothing logged yet"); else exportCsv(); return; }
     if (t.dataset.bk !== undefined) { backup(); return; }
     if (t.dataset.rs !== undefined) { $("rsf").click(); return; }
+    if (t.dataset.ath !== undefined) { $("athf").click(); return; }
+    if (t.dataset.ath0 !== undefined) { if (confirm("Go back to the original athlete? Your file is removed from this app, not from your phone.")) useAthlete(null); return; }
     if (t.dataset.unit) { setUnit(t.dataset.unit); return; }
   }
   if (t.dataset.am) { const x = st.h.find(y => y.id === t.dataset.id); if (x) { x.am = t.dataset.am; save(); } toast(t.dataset.am === "worse" ? "Noted. Go lighter on those moves next time, or skip what pinches." : t.dataset.am === "ok" ? "Good. Keep the same loads, or add a little." : "Skipped"); render(); return; }
@@ -1261,7 +1273,8 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("click", ev => { const g = ev.target.closest && ev.target.closest(".pt"); if (g) $("pv").textContent = g.dataset.pv; });
 document.addEventListener("keydown", ev => { const g = ev.target.closest && ev.target.closest(".pt"); if (g && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); $("pv").textContent = g.dataset.pv; } });
-document.addEventListener("change", ev => { if (ev.target.id === "rsf" && ev.target.files[0]) { restore(ev.target.files[0]); ev.target.value = ""; } });
+document.addEventListener("change", ev => { if (ev.target.id === "rsf" && ev.target.files[0]) { restore(ev.target.files[0]); ev.target.value = ""; }
+  if (ev.target.id === "athf" && ev.target.files[0]) { useAthlete(ev.target.files[0]); ev.target.value = ""; } });
 document.addEventListener("change", ev => { if (ev.target.id === "ds") $("dnw").hidden = ev.target.value !== "other"; });
 document.addEventListener("input", ev => {
   if (ev.target.id === "wt" && view.name === "session") { const it = ITEMS[view.key][st.cur[view.key] || 0]; st.w[it.id] = ev.target.value; save(); }
