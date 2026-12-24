@@ -55,6 +55,8 @@ button,input{font:inherit;color:inherit}button{cursor:pointer;border-radius:0}
 .tgt i{width:16px;height:11px;transform:skewX(-24deg);background:var(--red);flex:none}
 .dose{align-self:flex-start;font-size:19px;font-weight:800;color:var(--on);background:var(--acc);padding:4px 22px 4px 10px;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%)}
 .cue{font-size:17px;color:#dedede;max-width:48ch}
+.drow{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.drow .dose{align-self:center;margin:0}
+.swp{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 14px 0 10px;border:3px solid #6b6b6b;background:transparent;color:#fff;font-weight:800;font-size:15px}.swp svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6}
 .note{font-size:15px;color:#ffd66b}
 .sets{display:flex;flex-wrap:wrap;gap:8px;padding-inline:6px}
 .set{flex:1 1 56px;max-width:104px;height:64px;transform:skewX(-12deg);border:3px solid #6b6b6b;background:transparent;color:#fff;font-weight:900;font-stretch:62%;font-size:32px;line-height:1;font-variant-numeric:tabular-nums;transition:background .12s}
@@ -701,6 +703,7 @@ const T = {
   press: [[1.4, "Press", 0, 1], [0.5, "Lockout", 1, 1], [2.2, "Lower · 2s", 1, 0], [0.5, "Reset", 0, 0]],
   curl: [[1.4, "Curl", 0, 1], [0.5, "Squeeze", 1, 1], [2.2, "Lower · 2s", 1, 0], [0.5, "Reset", 0, 0]],
   fly: [[1.6, "Bring together", 0, 1], [0.6, "Squeeze", 1, 1], [2.2, "Open slowly", 1, 0], [0.5, "Reset", 0, 0]],
+  raise: [[1.6, "Raise", 0, 1], [0.5, "Pause", 1, 1], [2.6, "Lower slowly", 1, 0], [0.5, "Reset", 0, 0]],
   plus: [[1.5, "Push apart", 0, 1], [1, "Hold", 1, 1], [1.8, "Sink", 1, 0], [0.6, "Reset", 0, 0]],
   pushdown: [[1.2, "Press down", 0, 1], [0.6, "Lockout", 1, 1], [2, "Return · 2s", 1, 0], [0.4, "Reset", 0, 0]],
   hinge: [[2.2, "Hinge back · 2s", 0, 1], [0.5, "Stretch", 1, 1], [1.4, "Drive hips", 1, 0], [0.6, "Stand tall", 0, 0]],
@@ -877,6 +880,12 @@ const EX = {
       arms: two(s => ({ h: ["sh", s * m(52, -4, p), 2, m(12, 55, p)], palm: { l: [-s * m(0.2, 1, p), 0, m(1, 0.1, p)] }, pole: [s, -0.2, -0.6] })),
       legs: two(s => ({ f: ["w", 62, 8, -16 * s], pole: { w: [1, 1, 0] } })),
       props: [DB("ha", { l: [0, 1, 0] }), DB("hb", { l: [0, 1, 0] }), bench(-50, 36, 42, -14, 14), { t: "line", a: [0, 0, 0], b: [0, 36, 0], w: 6, c: "post", dz: -20 }] }) },
+  cfl: { name: "Cable chest fly", cat: "Push", target: "Chest", tp: "fly", palms: "in", cam: [32, 14], hl: ["pec_a", "pec_b"], arc: ["ha", "hb"],
+    cue: "Pulleys at shoulder height, one foot forward. Keep a slight bend in your elbows and bring your hands together in front of your chest. Open only as far as is comfortable, with your elbows never behind your body.",
+    pose: p => { const t = m(70, -13, p) * D; return { lean: 8, pel: [0, 93, 0],
+      arms: two(s => ({ h: ["sh", s * 53 * Math.sin(t), m(1, 4, p), 53 * Math.cos(t)], palm: { l: [-s * Math.cos(t), 0, Math.sin(t)] }, pole: [s, -0.45, -0.6] })),
+      legs: [{ f: ["fl", 9, 18], pole: [0, 0, 1] }, { f: ["fl", -9, -20], pole: [0, 0, 1] }],
+      props: ["ha", "hb"].flatMap((h, i) => { const x = i ? -84 : 84; return [post(x, -16, 205), { t: "line", a: h, b: [x * 0.96, 150, -14], w: 1.6, c: "cable" }, { t: "line", a: { j: h, o: [0, -6, 0] }, b: { j: h, o: [0, 6, 0] }, w: 3, c: "iron", hold: true }]; }) }; } },
   cgp: { name: "Close-grip push-up", cat: "Push", target: "Triceps and chest", tp: "press", cam: [35, 14], hl: ["ua_a", "ua_b", "pec_a", "pec_b"], arc: ["ch"],
     cue: "Replaces dips for now. Hands under your shoulders, elbows brushing your sides. Body in one straight line.",
     pose: p => { const cy = m(23, 54, p), Fo = [-80, 17], C = [-80 + Math.sqrt(17400 - (cy - 17) * (cy - 17)), cy], kk = 0.6;
@@ -894,6 +903,11 @@ const EX = {
     cue: "Raise in line with your shoulder blades, about 30° forward, thumbs up. Stop at shoulder height.",
     pose: p => { const e = m(18, 88, p) * D, a = 30 * D, ax = { l: [0, Math.sin(e), Math.cos(e)] };
       return { arms: two(s => ({ h: ["sh", s * 57 * Math.sin(e) * Math.cos(a), -57 * Math.cos(e), 57 * Math.sin(e) * Math.sin(a)], pole: [s * 0.2, -1, -0.4] })), props: [DB("ha", ax), DB("hb", ax)] }; } },
+  clr: { name: "Cable lateral raise", cat: "Push", target: "Side shoulders and supraspinatus", tp: "raise", palms: "side", cam: [18, 8], hl: ["delt_a"], arc: ["ha"],
+    cue: "Pulley at the bottom, on the side away from your working arm. Start light. Raise about 30° forward of straight out, thumb slightly up, and stop at or just below shoulder height.",
+    pose: p => { const e = m(12, 82, p) * D, a = 30 * D, d = nrm([Math.sin(e) * Math.cos(a), -Math.cos(e), Math.sin(e) * Math.sin(a) + m(0.3, 0, p)]), g = nrm([0, 0.6 * Math.sin(e), Math.cos(e) + 0.35]);
+      return { arms: [{ h: ["sh", ...mul(d, 56)], pole: [0.2, -1, -0.4] }, { h: ["w", -58, 112, 18], hold: [0, 1, 0], pole: [-0.4, -1, -0.3] }],
+        props: [post(-62, 18, 205), { t: "line", a: [-59, 14, 20], b: "ha", w: 1.6, c: "cable" }, { t: "line", a: { j: "ha", o: mul(g, -6) }, b: { j: "ha", o: mul(g, 6) }, w: 3, c: "iron", hold: true }] }; } },
   tpd: { name: "Tricep pushdown", cat: "Push", target: "Triceps", tp: "pushdown", palms: "down", cam: [40, 8], hl: ["ua_a", "ua_b"], arc: ["ha"],
     cue: "Elbows pinned to your sides. Only the forearms move. Squeeze at the bottom.",
     pose: p => { const t = m(108, 24, p) * D; return { yaw: 90, lean: 10, pel: [0, 93, 0],
@@ -1068,10 +1082,14 @@ const SESS = {
     { t: "Impact", n: "Once everything above is pain-free", x: [["hop", "3 × 10", 3, 60]] }] }
 };
 const ORDER = ["pull", "push", "legs"], REHAB = ["shoulder", "ankle"];      // the split, and rehab, which stays out of it
+// Exercises you can swap for a cable version. st.sw remembers your choice; each version keeps its own weight, reps and history.
+const ALT = { fly: { id: "cfl" }, lr: { id: "clr", dose: "3 × 15–20 each arm" } };
+const idNow = id => ALT[id] && st.sw[id] ? ALT[id].id : id;
 const ITEMS = {};
-Object.keys(SESS).forEach(k => ITEMS[k] = SESS[k].groups.flatMap((g, gi) => g.x.map((x, i) => ({ key: k, g, i, id: x[0], dose: x[1], sets: x[2], rest: x[3], load: x[4], note: x[5] }))));
+Object.keys(SESS).forEach(k => ITEMS[k] = SESS[k].groups.flatMap((g, gi) => g.x.map((x, i) => ({ key: k, g, i, base: x[0], get id() { return idNow(x[0]); }, get dose() { return this.id !== x[0] && ALT[x[0]].dose || x[1]; }, sets: x[2], rest: x[3], load: x[4], note: x[5] }))));
 const USED = {};
-Object.keys(SESS).forEach(k => ITEMS[k].forEach(it => (USED[it.id] = USED[it.id] || new Set()).add(k)));
+const idsOf = it => ALT[it.base] ? [it.base, ALT[it.base].id] : [it.base];
+Object.keys(SESS).forEach(k => ITEMS[k].forEach(it => idsOf(it).forEach(id => (USED[id] = USED[id] || new Set()).add(k))));
 const CATS = ["All", "Shoulder", "Ankle", "Pull", "Push", "Legs", "Stretch"];
 
 // ---- State (this browser only) ----
@@ -1081,7 +1099,7 @@ try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.c) s
 try { if (!Object.keys(st.w).length) { const o = JSON.parse(localStorage.getItem("pullday-v2") || "null"); if (o && o.l) st.w = Object.assign({}, o.l); } } catch (e) {}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const fixIds = () => st.h.forEach(x => { if (!x.id) x.id = uid(); });
-const fixState = () => { fixIds(); st.t = st.t || {}; st.r = st.r || {}; st.u = st.u === "kg" ? "kg" : "lb"; st.cg = st.cg > 0 ? st.cg : 150; st.rg = Object.fromEntries(["shoulder", "ankle"].map(k => { const v = st.rg && st.rg[k]; return [k, Number.isInteger(v) && v >= 0 && v <= 14 ? v : 2]; })); st.cx = Array.isArray(st.cx) ? st.cx : []; if (st.du !== "mi" && st.du !== "km") st.du = /-(US|GB|LR|MM)$/.test(navigator.language || "") ? "mi" : "km"; };
+const fixState = () => { fixIds(); st.t = st.t || {}; st.r = st.r || {}; st.sw = Object.fromEntries(Object.keys(ALT).filter(id => st.sw && st.sw[id] === true).map(id => [id, true])); st.u = st.u === "kg" ? "kg" : "lb"; st.cg = st.cg > 0 ? st.cg : 150; st.rg = Object.fromEntries(["shoulder", "ankle"].map(k => { const v = st.rg && st.rg[k]; return [k, Number.isInteger(v) && v >= 0 && v <= 14 ? v : 2]; })); st.cx = Array.isArray(st.cx) ? st.cx : []; if (st.du !== "mi" && st.du !== "km") st.du = /-(US|GB|LR|MM)$/.test(navigator.language || "") ? "mi" : "km"; };
 fixState();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
 
@@ -1145,7 +1163,9 @@ const goalHit = (before, after) => { if (before < st.cg && after >= st.cg) { spl
 const weekStats = es => { const p = es.filter(x => x.pain != null); return { n: es.length, sets: es.reduce((a, x) => a + (x.done || 0), 0), min: es.reduce((a, x) => a + (x.min || 0), 0), pain: p.length ? (p.reduce((a, x) => a + x.pain, 0) / p.length).toFixed(1) : "–" }; };
 const lastOf = k => st.h.filter(x => x.s === k).map(x => x.d).sort().pop();
 const ticks = (k, id) => ((st.c[k] || {})[id] || []);
-const doneN = it => ticks(it.key, it.id).filter(Boolean).length;
+// A set counts whichever version you did it with, so you can swap partway through.
+const tickOf = (it, i) => { for (const id of idsOf(it)) { const v = ticks(it.key, id)[i]; if (v) return { id, v }; } return null; };
+const doneN = it => { let n = 0; for (let i = 0; i < it.sets; i++) if (tickOf(it, i)) n++; return n; };
 const totals = k => { let d = 0, t = 0; ITEMS[k].forEach(it => { d += doneN(it); t += it.sets; }); return [d, t]; };
 const rehabNext = () => [...REHAB].sort((a, b) => (lastOf(a) || "") < (lastOf(b) || "") ? -1 : (lastOf(a) || "") > (lastOf(b) || "") ? 1 : 0)[0];      // the one you did longest ago
 const upNext = () => { const l = st.h.filter(x => ORDER.includes(x.s)).sort((a, b) => a.d < b.d ? -1 : 1).pop(); return l ? ORDER[(ORDER.indexOf(l.s) + 1) % 3] : "pull"; };
@@ -1279,11 +1299,11 @@ function segs(k) {
 }
 
 // Home stage: takes turns between pull, push and legs, a different main lift each time. Starts on the day that's up next.
-const LIFTS = Object.fromEntries([...ORDER, ...REHAB].map(k => [k, REHAB.includes(k) ? ITEMS[k].map(it => it.id) : SESS[k].groups.find(g => g.t === "Main lifts").x.map(x => x[0])]));
+const LIFTS = Object.fromEntries([...ORDER, ...REHAB].map(k => [k, REHAB.includes(k) ? ITEMS[k].map(it => it.base) : SESS[k].groups.find(g => g.t === "Main lifts").x.map(x => x[0])]));
 const turn = { i: 0, day: null };    // day: one you tapped, so only its lifts take turns
 function showDay() {
   const rh = view.name === "rehab", S = rh ? REHAB : ORDER, k = turn.day || S[(S.indexOf(rh ? rehabNext() : upNext()) + turn.i) % S.length], L = LIFTS[k];
-  const e = EX[L[(turn.day ? turn.i : Math.floor(turn.i / S.length)) % L.length]];
+  const e = EX[idNow(L[(turn.day ? turn.i : Math.floor(turn.i / S.length)) % L.length])];
   setStage(e.id);
   document.querySelectorAll(".pn").forEach(p => { const on = p.dataset.c === k; p.classList.toggle("on", on); p.querySelector("button").setAttribute("aria-pressed", on); });
   paint(k); $("h2").textContent = e.name; $("h3").textContent = e.target;
@@ -1486,19 +1506,20 @@ function renderHome() {
   $("body").innerHTML = amCard + strip + cardioCard(false) + `<p class="rule"><b>Pain rule.</b> Up to 3/10 during an exercise is fine if the joint feels no worse the next morning. Sharp or pinching pain means lighten the load or skip it today.</p>` + calendar();
 }
 
+const KIND = id => Object.values(ALT).some(a => a.id === id) ? "cable" : "dumbbells";
 function renderSession(k) {
   const S = SESS[k], list = ITEMS[k], cur = Math.min(st.cur[k] || 0, list.length - 1), it = list[cur], e = EX[it.id];
   const [d, t] = totals(k);
   bar(S.name, true, `${d} of ${t} sets`); segs(k); paint(k); setStage(it.id);
-  const c = ticks(k, it.id), w = st.w[it.id];
+  const c = Array.from({ length: it.sets }, (_, i) => tickOf(it, i)), w = st.w[it.id], other = c.filter(q => q && q.id !== it.id).length;
   $("info").innerHTML = `<p class="eyebrow">${esc(it.g.t)} · ${it.i + 1} of ${it.g.x.length}</p>
     <h1 class="xn">${esc(e.name)}</h1>
     <p class="tgt"><i></i>${esc(e.target)}</p>
-    <p class="dose">${esc(it.dose)}</p>
+    <div class="drow"><p class="dose">${esc(it.dose)}</p>${ALT[it.base] ? `<button class="swp" type="button" data-swap><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Swap to ${it.id === it.base ? "cable" : "dumbbells"}</button>` : ""}</div>
     <p class="cue">${esc(e.cue)}</p>${noteFor(it) ? `<p class="note">${esc(noteFor(it))}</p>` : ""}
     ${(() => { const hh = hist(it.id), l = hh[hh.length - 1]; return l ? `<p class="last">Last time, ${esc(short(l.d))}: ${esc(sumTxt(l))} · <a class="lnk" href="#library" data-prog="${it.id}">Progress ›</a></p>` : ""; })()}
     ${(() => { const pv = st.h.filter(x => x.s === k).sort((a, b) => a.d < b.d ? -1 : 1).pop(); return pv && pv.am === "worse" ? `<p class="warn">Your last ${esc(S.name.toLowerCase())} left ${pv.amj ? `your ${worseTxt(pv).replace(" worse", "")}` : "you"} feeling worse the next morning. Go lighter today.</p>` : ""; })()}
-    <div class="sets">${Array.from({ length: it.sets }, (_, i) => `<button type="button" class="set" data-set="${i}" aria-pressed="${!!c[i]}" aria-label="Set ${i + 1}${c[i] && c[i].r ? `, ${c[i].r} reps` : ""}">${c[i] && c[i].r ? c[i].r : i + 1}</button>`).join("")}</div>
+    <div class="sets">${Array.from({ length: it.sets }, (_, i) => `<button type="button" class="set" data-set="${i}" aria-pressed="${!!c[i]}" aria-label="Set ${i + 1}${c[i] && c[i].v.r ? `, ${c[i].v.r} reps` : ""}${c[i] && c[i].id !== it.id ? `, ${KIND(c[i].id)}` : ""}">${c[i] && c[i].v.r ? c[i].v.r : i + 1}</button>`).join("")}</div>${other ? `<p class="last">${other} set${other === 1 ? "" : "s"} done with ${KIND(it.id === it.base ? ALT[it.base].id : it.base)}. Saved separately.</p>` : ""}
     <div class="ctl">${it.load ? `<label class="wt" for="wt">Weight <input id="wt" inputmode="decimal" placeholder="${st.u}" autocomplete="off" value="${esc(w || "")}"></label>` : ""}${timed(it) ? "" : `<label class="wt" for="rp">Reps <input id="rp" class="rp" inputmode="numeric" placeholder="${doseReps(it) || "reps"}" autocomplete="off" value="${esc(st.r[it.id] || "")}"></label>`}
       <div class="nav"><button class="pill" type="button" data-act="prev" aria-label="Previous exercise"${cur ? "" : " disabled"}>←</button><button class="pill go" type="button" data-act="${cur === list.length - 1 ? "finish" : "next"}">${cur === list.length - 1 ? "Finish" : "Next →"}</button></div></div>
     <div class="rest" role="timer"><span id="clock">0:00</span><span id="rlab"></span>
@@ -1643,7 +1664,7 @@ function dlgClick(t) {
   const note = $("dt").value.trim(), rated = [D.ps, D.pa].filter(v => v != null), base = { d, ps: D.ps, pa: D.pa, pain: rated.length ? Math.max(...rated) : D.old ?? null, rpe: D.rpe, note };
   if (D.mode === "finish") {
     const k = D.s, [dn, tt] = totals(k), rw = rehabN();
-    st.h.push(Object.assign({ id: uid(), s: k, done: dn, total: tt, min: D.min, ex: ITEMS[k].filter(it => doneN(it)).map(it => ({ id: it.id, n: doneN(it), of: it.sets, sets: ticks(k, it.id).filter(Boolean).map(v => recOf(v, it.id)) })) }, base));
+    st.h.push(Object.assign({ id: uid(), s: k, done: dn, total: tt, min: D.min, ex: ITEMS[k].flatMap(it => idsOf(it).map(id => { const v = ticks(k, id).filter(Boolean); return { id, n: v.length, of: it.sets, sets: v.map(q => recOf(q, id)) }; })).filter(e => e.n) }, base));
     keep();
     st.c[k] = {}; st.cur[k] = 0; delete st.t[k]; save(); stopRest("Tap a set when you finish it"); $("dlg").close(); const rh = rehabHit(rw); splash(k, rh && `${SHORT[k]} goal hit`);
     const wk = weekDays(0);
@@ -1764,7 +1785,7 @@ document.addEventListener("click", ev => {
   if (view.name === "session") {
     const k = view.key, list = ITEMS[k], cur = st.cur[k] || 0, it = list[cur];
     if (t.dataset.set !== undefined) {
-      const i = +t.dataset.set, c = ((st.c[k] = st.c[k] || {})[it.id] = ticks(k, it.id).slice()); c[i] = c[i] ? null : { w: it.load ? num(st.w[it.id]) : null, r: timed(it) ? null : num(st.r[it.id]) ?? num(doseReps(it)), u: st.u }; st.c[k][it.id] = c; save();
+      const i = +t.dataset.set, had = tickOf(it, i), id = had ? had.id : it.id, c = ticks(k, id).slice(); c[i] = had ? null : { w: it.load ? num(st.w[it.id]) : null, r: timed(it) ? null : num(st.r[it.id]) ?? num(doseReps(it)), u: st.u }; (st.c[k] = st.c[k] || {})[id] = c; save();
       if (c[i]) {
         burst(9); if (!st.t[k]) { st.t[k] = Date.now(); save(); }
         const full = doneN(it) === it.sets;
@@ -1772,6 +1793,10 @@ document.addEventListener("click", ev => {
         rest(it.rest, full ? "Last exercise done. Tap Finish to log it" : `Rest before set ${i + 2}`);
       }
       render(); return;
+    }
+    if (t.dataset.swap !== undefined && ALT[it.base]) {
+      if (st.sw[it.base]) delete st.sw[it.base]; else st.sw[it.base] = true; save(); render(); document.querySelector("[data-swap]")?.focus({ preventScroll: true });
+      toast(`Swapped to ${KIND(it.id)}. Remembered for next time`); return;
     }
     if (t.dataset.go !== undefined) { go(k, +t.dataset.go); document.querySelector(".stage").scrollIntoView({ behavior: reduce ? "auto" : "smooth" }); return; }
     const a = t.dataset.act;
@@ -1811,7 +1836,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=23"></script>
+<script type="module" src="fig3d.js?v=24"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
