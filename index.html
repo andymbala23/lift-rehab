@@ -174,7 +174,7 @@ main{padding-block:24px 48px;display:flex;flex-direction:column;gap:34px}
 .ent b{display:block;font-size:17px;font-weight:800}
 .ent small{display:block;color:var(--mute);font-size:14px;line-height:1.4}
 .ent .nt{color:var(--ink)}
-.rp{border-left:14px solid var(--acc);padding:4px 0 4px 14px}.rp h3{font-size:30px}.rp p{font-size:17px;font-weight:700}.rp p b{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}.rp .pb{display:flex;gap:5px;margin:8px 6px 10px}.rp .pb i{flex:1;max-width:80px;height:16px;transform:skewX(-24deg);background:light-dark(#dcdcdc,#333)}.rp .pb .f1{background:var(--acc)}.rp small{display:block;color:var(--mute);font-size:15px;line-height:1.4}
+.rp{border-left:14px solid var(--acc);padding:4px 0 4px 14px}.rp h3{font-size:30px}.rp p{font-size:17px;font-weight:700}.rp p b{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}.rp .pb{display:flex;gap:5px;margin:8px 6px 10px}.rp .pb i{flex:1;max-width:80px;height:16px;transform:skewX(-24deg);background:light-dark(#dcdcdc,#333)}.rp .pb .f1{background:var(--acc)}#body>.rl{margin-top:-22px}.gh{display:flex;align-items:center;justify-content:space-between}.gs{display:flex;gap:8px}.days .tiles.two{grid-template-columns:repeat(2,1fr)}.rp small{display:block;color:var(--mute);font-size:15px;line-height:1.4}
 .rl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:44px;font-size:15px;font-weight:700;color:var(--mute)}.rl .dot{width:16px;height:11px;flex:none;transform:skewX(-24deg)}.rl b{font-size:20px;line-height:1}
 .ent .ed{flex:none;font-weight:700;font-size:15px;text-decoration:underline;text-underline-offset:3px}
 .days details{font-size:15px;color:var(--mute);padding-left:34px}
@@ -1072,7 +1072,7 @@ try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.c) s
 try { if (!Object.keys(st.w).length) { const o = JSON.parse(localStorage.getItem("pullday-v2") || "null"); if (o && o.l) st.w = Object.assign({}, o.l); } } catch (e) {}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const fixIds = () => st.h.forEach(x => { if (!x.id) x.id = uid(); });
-const fixState = () => { fixIds(); st.t = st.t || {}; st.r = st.r || {}; st.u = st.u === "kg" ? "kg" : "lb"; st.cg = st.cg > 0 ? st.cg : 150; st.cx = Array.isArray(st.cx) ? st.cx : []; if (st.du !== "mi" && st.du !== "km") st.du = /-(US|GB|LR|MM)$/.test(navigator.language || "") ? "mi" : "km"; };
+const fixState = () => { fixIds(); st.t = st.t || {}; st.r = st.r || {}; st.u = st.u === "kg" ? "kg" : "lb"; st.cg = st.cg > 0 ? st.cg : 150; st.rg = Object.fromEntries(["shoulder", "ankle"].map(k => { const v = st.rg && st.rg[k]; return [k, Number.isInteger(v) && v >= 0 && v <= 14 ? v : 2]; })); st.cx = Array.isArray(st.cx) ? st.cx : []; if (st.du !== "mi" && st.du !== "km") st.du = /-(US|GB|LR|MM)$/.test(navigator.language || "") ? "mi" : "km"; };
 fixState();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
 
@@ -1129,6 +1129,9 @@ const cardioMin = ds => st.h.reduce((a, x) => a + (x.s === "cardio" && ds.includ
 const KM = { km: 1, mi: 1.609344, m: 0.001, yd: 0.0009144 };
 const dist = x => x.dist ? `${+(x.dist * KM[x.du || "km"] / KM[st.du]).toFixed(2)} ${st.du}` : "";
 const cardioTxt = x => [dist(x), x.kcal ? `${x.kcal} kcal` : "", x.hr ? `${x.hr} bpm average` : ""].filter(Boolean);
+// Weekly rehab goal: shoulder and ankle sessions, Sunday to Saturday. 0 means no goal for that joint.
+const rehabN = () => { const wk = weekDays(0); return Object.fromEntries(REHAB.map(k => [k, st.h.filter(x => x.s === k && wk.includes(x.d)).length])); };
+const rehabHit = was => { const n = rehabN(); return REHAB.find(k => st.rg[k] && was[k] < st.rg[k] && n[k] >= st.rg[k]); };
 const goalHit = (before, after) => { if (before < st.cg && after >= st.cg) { splash("cardio", "Cardio goal hit"); return true; } return false; };
 const weekStats = es => { const p = es.filter(x => x.pain != null); return { n: es.length, sets: es.reduce((a, x) => a + (x.done || 0), 0), min: es.reduce((a, x) => a + (x.min || 0), 0), pain: p.length ? (p.reduce((a, x) => a + x.pain, 0) / p.length).toFixed(1) : "–" }; };
 const lastOf = k => st.h.filter(x => x.s === k).map(x => x.d).sort().pop();
@@ -1452,9 +1455,9 @@ function renderHome() {
   bar("Lift & Rehab", false, new Date().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })); segs(null);
   dayPanels(ORDER, upNext());
   showDay();
-  const wd = weekDays(0), td = today(), we = st.h.filter(x => wd.includes(x.d)), ns = stars().length, nr = we.filter(isRehab).length, nw = we.length - nr;
+  const wd = weekDays(0), td = today(), we = st.h.filter(x => wd.includes(x.d)), ns = stars().length, nr = we.filter(isRehab).length, nw = we.length - nr, rn = rehabN(), rgo = REHAB.filter(k => st.rg[k]);
   const strip = `<a href="#log" aria-label="This week. Open the training log"><div class="sh"><h2>This week${left(wd).length ? "" : ' <span class="star">★</span>'}</h2><span>${nw} workout${nw === 1 ? "" : "s"}${nr ? ` · ${nr} rehab` : ""} · ${ns} ★</span></div>
-    <span class="strip">${wd.map((d, i) => { const f = we.filter(x => x.d === d), g = f.filter(x => x.s !== "cardio"), top = g.filter(x => !isRehab(x)).pop() || g[g.length - 1] || f[0]; return `<span class="wd${d === td ? " now" : ""}${g.length && g.length < f.length ? " cd" : ""}"${top ? ` data-c="${kind(top)}"` : ""} aria-label="${esc(day(d))}${f.length ? ": " + esc(f.map(nameOf).join(", ")) : ""}"><small>${"SMTWTFS"[i]}</small><b>${parse(d).getDate()}</b></span>`; }).join("")}</span></a>`;
+    <span class="strip">${wd.map((d, i) => { const f = we.filter(x => x.d === d), g = f.filter(x => x.s !== "cardio"), top = g.filter(x => !isRehab(x)).pop() || g[g.length - 1] || f[0]; return `<span class="wd${d === td ? " now" : ""}${g.length && g.length < f.length ? " cd" : ""}"${top ? ` data-c="${kind(top)}"` : ""} aria-label="${esc(day(d))}${f.length ? ": " + esc(f.map(nameOf).join(", ")) : ""}"><small>${"SMTWTFS"[i]}</small><b>${parse(d).getDate()}</b></span>`; }).join("")}</span></a>${rgo.length ? `<a class="rl" href="#rehab">Rehab goal ${rgo.map(k => `<i class="dot k-${k}"></i>${SHORT[k]} ${rn[k]} of ${st.rg[k]}${rn[k] >= st.rg[k] ? " ✓" : ""}`).join(" ")} <b>›</b></a>` : ""}`;
   const amx = st.h.filter(x => x.d < today() && x.d >= daysAgo(2) && !x.am && x.s !== "cardio").sort((a, b) => a.d < b.d ? 1 : -1)[0];
   const amCard = amx ? `<section class="am" aria-label="Morning check"><b>Morning check: ${esc(nameOf(amx))}, ${esc(day(amx.d))}</b><p>Compared with before that session, how do the shoulder and ankle feel this morning?</p>
     <div class="row"><button type="button" class="btn go" data-am="ok" data-id="${amx.id}">No worse</button>${[["s", "Shoulder worse"], ["a", "Ankle worse"], ["sa", "Both worse"]].map(([j, l]) => `<button type="button" class="btn" data-am="worse" data-j="${j}" data-id="${amx.id}">${l}</button>`).join("")}<button type="button" class="btn" data-am="skip" data-id="${amx.id}">Skip</button></div></section>` : "";
@@ -1537,9 +1540,13 @@ function rehabProgress() {
 }
 function renderRehab() {
   bar("Rehab", true, ""); segs(null); dayPanels(REHAB, rehabNext()); showDay();
-  const wk = weekDays(0), es = st.h.filter(isRehab).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0), we = es.filter(x => wk.includes(x.d)), ws = weekStats(we), n = k => we.filter(x => x.s === k).length;
-  $("body").innerHTML = `<section class="days"><div class="sh"><h2>This week</h2><span>Doesn't change your push, pull, legs split</span></div>
-      <div class="tiles"><div class="tile"><b>${n("shoulder")}</b><small>Shoulder</small></div><div class="tile"><b>${n("ankle")}</b><small>Ankle</small></div><div class="tile"><b>${ws.min}</b><small>Minutes</small></div><div class="tile"><b>${ws.pain}</b><small>Average pain</small></div></div></section>
+  const wk = weekDays(0), es = st.h.filter(isRehab).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0), we = es.filter(x => wk.includes(x.d)), ws = weekStats(we);
+  const cnt = rehabN(), dl = 7 - wk.indexOf(today());
+  const gr = k => { const c = cnt[k], g = st.rg[k], N = SHORT[k]; return `<div class="rp" data-c="${k}"><div class="gh"><h3>${N}</h3><span class="gs"><button type="button" class="ib" data-rg="-1" data-k="${k}" aria-label="Lower the ${N.toLowerCase()} goal"${g ? "" : " disabled"}>−</button><button type="button" class="ib" data-rg="1" data-k="${k}" aria-label="Raise the ${N.toLowerCase()} goal"${g < 14 ? "" : " disabled"}>+</button></span></div>
+      <p><b>${g ? `${c} of ${g}` : c}</b> session${(g || c) === 1 ? "" : "s"}</p>${g ? `<span class="pb" aria-hidden="true">${Array.from({ length: g }, (_, i) => `<i${i < c ? ' class="f1"' : ""}></i>`).join("")}</span>` : ""}<small>${!g ? "No goal set. Tap + to set one." : c >= g ? '<span class="ok">Goal met this week</span>' : `${g - c} to go, ${dl === 1 ? "last day of the week" : `${dl} days left, counting today`}`}</small></div>`; };
+  $("body").innerHTML = `<section class="days"><div class="sh"><h2>Weekly goal</h2><span>Sunday to Saturday</span></div>${REHAB.map(gr).join("")}
+      <p class="rd">Only shoulder and ankle rehab sessions count here, not the warm-ups in your lifting days. Use − and + to match what your physio gave you.</p>
+      <div class="tiles two"><div class="tile"><b>${ws.min}</b><small>Minutes this week</small></div><div class="tile"><b>${ws.pain}</b><small>Average pain this week</small></div></div></section>
     <section class="days"><div class="sh"><h2>Rehab progress</h2></div>${rehabProgress()}</section>
     <section class="days"><div class="sh"><h2>Rehab log</h2><button type="button" class="add" data-radd>+ Add</button></div>
       ${es.length ? es.slice(0, view.all ? 500 : 10).map(x => entry(x, true)).join("") : `<p class="rd">Nothing logged yet. Start a routine above, or add one you did elsewhere.</p>`}${es.length > 10 && !view.all ? `<button type="button" class="btn" data-call>Show all ${es.length}</button>` : ""}</section>
@@ -1613,20 +1620,20 @@ function dlgClick(t) {
   const d = $("dd").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { $("dd").focus(); return; }
   const note = $("dt").value.trim(), rated = [D.ps, D.pa].filter(v => v != null), base = { d, ps: D.ps, pa: D.pa, pain: rated.length ? Math.max(...rated) : D.old ?? null, rpe: D.rpe, note };
   if (D.mode === "finish") {
-    const k = D.s, [dn, tt] = totals(k);
+    const k = D.s, [dn, tt] = totals(k), rw = rehabN();
     st.h.push(Object.assign({ id: uid(), s: k, done: dn, total: tt, min: D.min, ex: ITEMS[k].filter(it => doneN(it)).map(it => ({ id: it.id, n: doneN(it), of: it.sets, sets: ticks(k, it.id).filter(Boolean).map(v => recOf(v, it.id)) })) }, base));
     keep();
-    st.c[k] = {}; st.cur[k] = 0; delete st.t[k]; save(); stopRest("Tap a set when you finish it"); $("dlg").close(); splash(k);
+    st.c[k] = {}; st.cur[k] = 0; delete st.t[k]; save(); stopRest("Tap a set when you finish it"); $("dlg").close(); const rh = rehabHit(rw); splash(k, rh && `${SHORT[k]} goal hit`);
     const wk = weekDays(0);
-    toast(ORDER.includes(k) && wk.includes(d) && !left(wk).length && st.h.filter(x => x.s === k && wk.includes(x.d)).length === 1 ? "★ Week complete! Star earned." : `${SESS[k].name} logged. ${ORDER.includes(k) ? `Next up: ${SESS[upNext()].name}.` : ""}`);
+    toast(ORDER.includes(k) && wk.includes(d) && !left(wk).length && st.h.filter(x => x.s === k && wk.includes(x.d)).length === 1 ? "★ Week complete! Star earned." : `${SESS[k].name} logged. ${ORDER.includes(k) ? `Next up: ${SESS[upNext()].name}.` : rh ? "Weekly goal met." : ""}`);
     view.wk = 0; location.hash = REHAB.includes(k) ? "#rehab" : "#log"; return;
   }
-  const s = $("ds").value, mn = parseInt($("dmn").value, 10), extra = { s, name: s === "other" ? $("dn").value.trim() : undefined, min: mn > 0 ? mn : null }, was = cardioMin(weekDays(0));
+  const s = $("ds").value, mn = parseInt($("dmn").value, 10), extra = { s, name: s === "other" ? $("dn").value.trim() : undefined, min: mn > 0 ? mn : null }, was = cardioMin(weekDays(0)), rw = rehabN();
   if (s === "cardio") { const pos = v => v > 0 ? v : undefined; extra.name = $("dct").value; extra.dist = pos(num($("ddi").value)); extra.du = extra.dist ? st.du : undefined; extra.kcal = pos(Math.round(num($("dkc").value))); extra.hr = pos(Math.round(num($("dhr").value))); }
   else Object.assign(extra, { dist: undefined, du: undefined, kcal: undefined, hr: undefined });
   if (D.id) Object.assign(st.h.find(x => x.id === D.id), base, extra);
   else { st.h.push(Object.assign({ id: uid() }, base, extra)); keep(); }
-  save(); $("dlg").close(); render(); if (!goalHit(was, cardioMin(weekDays(0)))) toast(D.id ? "Entry updated" : REHAB.includes(s) ? "Rehab logged" + (view.name === "rehab" ? "" : ". It's in the Rehab tab") : "Workout logged" + (view.name === "rehab" ? ". It's in the Log tab" : ""));
+  save(); $("dlg").close(); render(); const rh = rehabHit(rw); if (rh) splash(rh, `${SHORT[rh]} goal hit`); if (!goalHit(was, cardioMin(weekDays(0)))) toast(rh ? `${SHORT[rh]} goal met this week` : D.id ? "Entry updated" : REHAB.includes(s) ? "Rehab logged" + (view.name === "rehab" ? "" : ". It's in the Rehab tab") : "Workout logged" + (view.name === "rehab" ? ". It's in the Log tab" : ""));
 }
 let persisted = false;
 navigator.storage?.persisted?.().then(v => { persisted = v; });
@@ -1690,6 +1697,7 @@ document.addEventListener("click", ev => {
   if (t.dataset.cadd !== undefined) { openLog({ mode: "add", d: today(), s: "cardio" }); return; }
   if (t.dataset.radd !== undefined) { openLog({ mode: "add", d: today(), s: rehabNext() }); return; }
   if (view.name === "rehab") {
+    if (t.dataset.rg) { const k = t.dataset.k, by = t.dataset.rg; st.rg[k] = Math.max(0, Math.min(14, st.rg[k] + +by)); save(); render(); document.querySelector(`[data-rg="${by}"][data-k="${k}"]`)?.focus({ preventScroll: true }); return; }
     if (t.dataset.ed) { openLog({ mode: "edit", id: t.dataset.ed }); return; }
     if (t.dataset.call !== undefined) { view.all = true; render(); return; }
   }
@@ -1772,7 +1780,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=21"></script>
+<script type="module" src="fig3d.js?v=22"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
