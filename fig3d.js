@@ -353,6 +353,62 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
   }
   const palmPoint = name => { const H = HAND[name]; return handPoint(name, H.o.clone().addScaledVector(H.d, 0.4 * H.smax).addScaledVector(H.n, H.th)); };
 
+  // The shoulder blade follows the arm up and forward, then the arm reaches so the fist (or flat palm) lands on target.
+  // The targets are planned for a shorter arm, which would leave long arms bent. So a hand that is free to move goes out
+  // along its line until the arm is stretched as far as planned (J.reach.far: 1 = straight).
+  // Returns what is missing (slack) and the way the arm points (u), for hands that can't move.
+  const SOFT = Math.cos(0.07), EASE = 0.04;        // never quite locked, and slowing down into straight
+  const stretch = f => { const a = 1 - EASE, x = Math.min(EASE, f - a); return (f < a ? f : a + x - x * x / (2 * EASE)) / (1 - EASE / 2); };
+  function arm3(J, n, M) {
+    const cl = B[M + 'Shoulder'], arm = B[M + 'Arm'], fore = B[M + 'ForeArm'], hand = B[M + 'Hand'], L = LEN[M];
+    const want = V(J['t3' + n]), pole = V(J.epole[n]), flat = J.flat[n], hold = J.holds[n], R = J.reach[n];
+    // The right hand takes hold of the left upper arm, just above her real elbow.
+    if (flat && flat.grab && M === 'Right') want.copy(wp(B.LeftForeArm)).lerp(wp(B.LeftArm), flat.grab).addScaledVector(V(flat.n).normalize(), -4.2);
+    if (flat && flat.cup) U.fAmt.value[HAND[hand.name].k] = flat.cup;
+    cl.quaternion.copy(rest.get(cl)); arm.quaternion.copy(rest.get(arm)); cl.updateMatrixWorld(true);
+    const c0 = wp(arm).sub(wp(cl)).normalize(), u = want.clone().sub(wp(arm)).normalize(), up = u.dot(V(J.U)); if (up < 0) u.addScaledVector(V(J.U), -up);
+    const c = c0.clone().addScaledVector(u, 0.28).addScaledVector(V(J.F), J.scap);
+    aim(cl, arm, [0, 0, 0], arr(c));
+    const S = wp(arm), wrist = want.clone(), fine = J.hang || R.at === 'slide' ? 0.02 : 0.15;
+    let carry = 0;                                 // the upper arm's share of the forearm's turn when the arm is straight
+    // Put the wrist there; returns where it should be instead for the fist to land on target, and the change in carry.
+    const put = () => {
+      arm.quaternion.copy(rest.get(arm)); arm.updateMatrixWorld(true);
+      const r = reach(arm, fore, L.ua, L.fa, wrist, pole);
+      const t = r.mid.clone().sub(wp(arm)).normalize();
+      twistTo(arm, t, r.v.clone().negate(), 1, 4);      // the elbow always hinges away from its pole, even when the arm is straight
+      if (carry) orient(arm, new THREE.Quaternion().setFromAxisAngle(t, carry).multiply(arm.getWorldQuaternion(q1)));
+      fore.quaternion.copy(rest.get(fore)); fore.updateMatrixWorld(true);
+      aim(fore, hand, arr(r.mid), arr(r.end));
+      hand.quaternion.copy(rest.get(hand)); hand.updateMatrixWorld(true);
+      let tw = 0;
+      if (flat) tw = layFlat(hand, fore, flat.n, flat.d || arr(r.end.clone().sub(r.mid)));      // no direction: in line with the forearm
+      else if (hold) tw = curl(hand, fore, Array.isArray(hold) ? hold : null, J.palm[n]);
+      tw += carry; const c2 = 0.8 * Math.sin(tw) * (1 - smooth(r.bend, 0.35, 0.8));      // sin: no jump when the turn passes 180°
+      return { next: wp(hand).add(want).sub(flat ? palmPoint(hand.name) : grip(hand, fore)), dc: c2 - carry };
+    };
+    const settle = () => {                         // turning the hand moves the fist, which moves the wrist
+      let gain = 0.6, last = 1e9;
+      for (let k = 0; k < 32; k++) {
+        const q = put(), dw = q.next.sub(wrist);
+        if (k > 2 && dw.length() < fine && Math.abs(q.dc) < 0.01) break;
+        if (k > 2 && dw.length() > last * 0.9) gain = Math.max(0.06, gain * 0.5);      // overshooting (big hands): take smaller steps
+        last = dw.length(); wrist.addScaledVector(dw, gain); carry += q.dc * gain;
+      }
+    };
+    settle();
+    const out = wrist.clone().sub(S), now = Math.min(out.length(), L.ua + L.fa); out.normalize();
+    const slack = Math.max(0, SOFT * (L.ua + L.fa) * stretch(R.far) - now) * smooth(R.far, 0.72, 0.93);
+    if (slack > 0.01 && R.at === 'free') {
+      wrist.copy(S).addScaledVector(out, now + slack);
+      for (let k = 0; k < 12; k++) { const q = put(); if (k && Math.abs(q.dc) < 0.004) break; carry += q.dc * 0.6; }
+    } else if (slack > 0.01 && R.at === 'slide') {      // along the floor, until the hand is that much further from the shoulder
+      const go = out.clone(); go.y = 0; go.normalize(); const side = go.dot(out) * now, step = Math.sqrt(side * side + 2 * now * slack + slack * slack) - side;
+      want.addScaledVector(go, step); wrist.addScaledVector(go, step); settle();
+    }
+    return { slack, u: out };
+  }
+
   // Pose her to the rig's frame: hips where the rig has them, spine along its curve, then hands and feet reach their
   // targets with her own limb lengths. Her real joint positions go back into J for equipment, glow and motion paths.
   const BALL_Y = 4.4;                              // height of the ball of the foot when she stands
@@ -369,6 +425,13 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     const hipMid = () => wp(B.LeftUpLeg).add(wp(B.RightUpLeg)).multiplyScalar(0.5);
     root.position.copy(V(J.pel).sub(hipMid())); root.updateMatrixWorld(true);
 
+    // Hands on a fixed bar, post or floor: the body moves away from them until the arms are as straight as planned.
+    const moved = new THREE.Vector3(), hang = J.hang ? smooth(Math.min(J.reach.a.far, J.reach.b.far), 0.78, 1) : 0;
+    if (hang) for (let i = 0; i < 2; i++) {
+      const g = arm3(J, 'a', 'Left'), h = arm3(J, 'b', 'Right'), d = g.slack - h.slack, by = hang * Math.max(0, (g.slack + h.slack - Math.sqrt(d * d + 0.5)) / 2 + 0.35);      // the smaller of the two, without a corner
+      const step = g.u.add(h.u).normalize().multiplyScalar(-by * Math.min(1, (g.slack + h.slack) * 2)); moved.add(step); root.position.add(step); root.updateMatrixWorld(true);
+    }
+
     // Feet. A planted foot stands on its sole, or on the ball of the foot as the heel lifts.
     const Fh = V(J.Fh).normalize(), Rh = V(J.Rh).normalize(), feet = {};
     let drop = 0;
@@ -382,7 +445,7 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
         feet[n] = { ankle: ball.clone().sub(toe.clone().applyQuaternion(q)), q: q.clone().multiply(B[M + 'Foot'].userData.rw), toes: yaw.clone().multiply(B[M + 'ToeBase'].userData.rw).slerp(q.clone().multiply(B[M + 'ToeBase'].userData.rw), smooth(g.air, 0, 7)) };
         const h = wp(B[M + 'UpLeg']), a = feet[n].ankle, max = (L.th + L.sn) * 0.998, dx = Math.hypot(h.x - a.x, h.z - a.z);
         if (h.distanceTo(a) > max && dx < max && h.y > a.y) drop = Math.max(drop, h.y - a.y - Math.sqrt(max * max - dx * dx));
-      } else feet[n] = { ankle: V(J['f' + n]) };
+      } else feet[n] = { ankle: V(J['f' + n]).add(moved) };      // a hanging foot goes with the body
     }
     root.position.y -= drop; root.updateMatrixWorld(true);
     for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
@@ -404,37 +467,8 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
       }
     }
 
-    // Arms. The shoulder blade follows the arm up and forward, then the arm reaches so the fist (or flat palm) lands on target.
-    for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
-      const cl = B[M + 'Shoulder'], arm = B[M + 'Arm'], fore = B[M + 'ForeArm'], hand = B[M + 'Hand'], L = LEN[M];
-      const want = V(J['t3' + n]), pole = V(J.epole[n]), flat = J.flat[n], hold = J.holds[n];
-      // The right hand takes hold of the left upper arm, just above her real elbow.
-      if (flat && flat.grab && M === 'Right') want.copy(wp(B.LeftForeArm)).lerp(wp(B.LeftArm), flat.grab).addScaledVector(V(flat.n).normalize(), -4.2);
-      if (flat && flat.cup) U.fAmt.value[HAND[hand.name].k] = flat.cup;
-      const c0 = wp(arm).sub(wp(cl)).normalize(), u = want.clone().sub(wp(arm)).normalize(), up = u.dot(V(J.U)); if (up < 0) u.addScaledVector(V(J.U), -up);
-      const c = c0.clone().addScaledVector(u, 0.28).addScaledVector(V(J.F), J.scap);
-      aim(cl, arm, O, arr(c));
-      let gain = 0.6, last = 1e9, wrist = want.clone(), carry = 0;           // carry: the upper arm's share of the forearm's turn when the arm is straight
-      for (let k = 0; k < 32; k++) {                  // settle: turning the hand moves the fist, which moves the wrist
-        arm.quaternion.copy(rest.get(arm)); arm.updateMatrixWorld(true);
-        const r = reach(arm, fore, L.ua, L.fa, wrist, pole);
-        const t = r.mid.clone().sub(wp(arm)).normalize();
-        twistTo(arm, t, r.v.clone().negate(), 1, 4);      // the elbow always hinges away from its pole, even when the arm is straight
-        if (carry) orient(arm, new THREE.Quaternion().setFromAxisAngle(t, carry).multiply(arm.getWorldQuaternion(q1)));
-        fore.quaternion.copy(rest.get(fore)); fore.updateMatrixWorld(true);
-        aim(fore, hand, arr(r.mid), arr(r.end));
-        hand.quaternion.copy(rest.get(hand)); hand.updateMatrixWorld(true);
-        let tw = 0;
-        if (flat) tw = layFlat(hand, fore, flat.n, flat.d || arr(r.end.clone().sub(r.mid)));      // no direction: in line with the forearm
-        else if (hold) tw = curl(hand, fore, Array.isArray(hold) ? hold : null, J.palm[n]);
-        tw += carry; const c2 = 0.8 * Math.sin(tw) * (1 - smooth(r.bend, 0.35, 0.8)), dc = c2 - carry;      // sin: no jump when the turn passes 180°
-        const got = flat ? palmPoint(hand.name) : grip(hand, fore);
-        const next = wp(hand).add(want).sub(got), dw = next.sub(wrist);
-        if (k > 2 && dw.length() < 0.15 && Math.abs(dc) < 0.01) break;
-        if (k > 2 && dw.length() > last * 0.9) gain = Math.max(0.06, gain * 0.5);      // overshooting (big hands): take smaller steps
-        last = dw.length(); wrist.addScaledVector(dw, gain); carry += dc * gain;
-      }
-    }
+    // Arms.
+    [['a', 'Left'], ['b', 'Right']].forEach(([n, M]) => arm3(J, n, M));
     // Her joints, back into the rig.
     for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
       J['sh' + n] = arr(wp(B[M + 'Arm'])); J['e' + n] = arr(wp(B[M + 'ForeArm'])); J['h' + n] = arr(J.flat[n] ? palmPoint(M + 'Hand') : grip(B[M + 'Hand'], B[M + 'ForeArm']));
