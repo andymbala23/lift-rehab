@@ -174,7 +174,13 @@ main{padding-block:24px 48px;display:flex;flex-direction:column;gap:34px}
 .ent b{display:block;font-size:17px;font-weight:800}
 .ent small{display:block;color:var(--mute);font-size:14px;line-height:1.4}
 .ent .nt{color:var(--ink)}
-.rp{border-left:14px solid var(--acc);padding:4px 0 4px 14px}.rp h3{font-size:30px}.rp p{font-size:17px;font-weight:700}.rp p b{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}.rp .pb{display:flex;gap:5px;margin:8px 6px 10px}.rp .pb i{flex:1;max-width:80px;height:16px;transform:skewX(-24deg);background:light-dark(#dcdcdc,#333)}.rp .pb .f1{background:var(--acc)}#body>.rl{margin-top:-22px}.gh{display:flex;align-items:center;justify-content:space-between}.gs{display:flex;gap:8px}.days .tiles.two{grid-template-columns:repeat(2,1fr)}.rp small{display:block;color:var(--mute);font-size:15px;line-height:1.4}
+.rp{border-left:14px solid var(--acc);padding:4px 0 4px 14px}.rp h3{font-size:30px}.rp p{font-size:17px;font-weight:700}.rp p b{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}.rp .pb{display:flex;gap:5px;margin:8px 6px 10px}.rp .pb i{flex:1;max-width:80px;height:16px;transform:skewX(-24deg);background:light-dark(#dcdcdc,#333)}.rp .pb .f1{background:var(--acc)}#body>.rl{margin-top:-22px}
+.cgr{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:0 6px}.cgr small{text-align:center;font-size:14px;font-weight:800;color:var(--mute)}
+.cday{height:50px;padding:0;border:3px solid var(--line);background:none;color:var(--ink);transform:skewX(-14deg);font-weight:900;font-stretch:62%;font-size:24px;font-variant-numeric:tabular-nums;line-height:1;cursor:pointer}
+.cday.has{border-color:transparent;background-origin:border-box!important;color:#0a0a0a}.cday.now{border-color:var(--ink)}.cday:disabled{opacity:.45;cursor:default}
+.cday[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}.cday:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
+.ckey{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;font-weight:700;color:var(--mute)}.ckey span{display:flex;align-items:center;gap:6px}.ckey .dot{width:16px;height:11px;flex:none;transform:skewX(-24deg)}
+.gh{display:flex;align-items:center;justify-content:space-between}.gs{display:flex;gap:8px}.days .tiles.two{grid-template-columns:repeat(2,1fr)}.rp small{display:block;color:var(--mute);font-size:15px;line-height:1.4}
 .rl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:44px;font-size:15px;font-weight:700;color:var(--mute)}.rl .dot{width:16px;height:11px;flex:none;transform:skewX(-24deg)}.rl b{font-size:20px;line-height:1}
 .ent .ed{flex:none;font-weight:700;font-size:15px;text-decoration:underline;text-underline-offset:3px}
 .days details{font-size:15px;color:var(--mute);padding-left:34px}
@@ -1451,6 +1457,19 @@ function dayPanels(S, nx) {
       <div class="op"><span class="dn">${n}</span><small>${d ? `${d} of ${t} sets done` : `${ITEMS[k].length} moves · ${l ? "last " + esc(short(l)) : SESS[k].min + " min" + (k === nx && !REHAB.includes(k) ? " · up next" : "")}`}</small><a href="#${k}">${d ? "Resume" : "Start"}</a></div></div>`; };
   $("info").innerHTML = `<p class="lift"><b id="h2"></b><span id="h3"></span></p><div class="dayp" role="group" aria-label="${S === REHAB ? "Rehab routine" : "Lifting day"}">${S.map(panel).join("")}</div>`;
 }
+// Month calendar: every logged workout, each day filled with the colours of what was done. Tap a day for its details.
+function calendar() {
+  const td = today(), now = parse(td), first = new Date(now.getFullYear(), now.getMonth() + (view.cm || 0), 1), m = iso(first).slice(0, 7), n = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const es = st.h.filter(x => x.d.startsWith(m)), any = st.h.some(x => x.d < m), sel = view.cd && view.cd.startsWith(m) ? view.cd : m === td.slice(0, 7) ? td : "", on = es.filter(x => x.d === sel);
+  const order = [...ORDER, ...REHAB, "cardio", "other"], kinds = a => order.filter(k => a.some(x => kind(x) === k)), nr = es.filter(isRehab).length, nw = es.length - nr, days = new Set(es.map(x => x.d)).size;
+  const cell = i => { const d = `${m}-${String(i + 1).padStart(2, "0")}`, f = es.filter(x => x.d === d), ks = kinds(f), w = 100 / ks.length;
+    return `<button type="button" class="cday${d === td ? " now" : ""}${ks.length ? " has" : ""}" data-cd="${d}" aria-pressed="${d === sel}" aria-label="${esc(day(d))}: ${f.length ? esc(f.map(nameOf).join(", ")) : "nothing logged"}"${d > td && !f.length ? " disabled" : ""}${ks.length ? ` style="background:linear-gradient(${ks.map((k, j) => `var(--${k}) ${j * w}% ${(j + 1) * w}%`).join(",")})"` : ""}><span>${i + 1}</span></button>`; };
+  return `<section class="days cal" id="cal"><div class="wnav"><button type="button" class="ib" data-cm="-1" aria-label="Previous month"${any ? "" : " disabled"}>‹</button><h2 aria-live="polite">${esc(first.toLocaleDateString(undefined, { month: "long" }))}</h2><button type="button" class="ib" data-cm="1" aria-label="Next month"${view.cm < 0 ? "" : " disabled"}>›</button>
+      <span class="rng">${first.getFullYear()} · ${nw} workout${nw === 1 ? "" : "s"}${nr ? ` · ${nr} rehab` : ""} · ${days} active day${days === 1 ? "" : "s"}</span></div>
+    <div class="cgr">${[..."SMTWTFS"].map(c => `<small aria-hidden="true">${c}</small>`).join("")}${"<i></i>".repeat(first.getDay())}${Array.from({ length: n }, (_, i) => cell(i)).join("")}</div>
+    ${es.length ? `<p class="ckey">${kinds(es).map(k => `<span><i class="dot k-${k}"></i>${SHORT[k] || "Other"}</span>`).join("")}</p>` : ""}
+    ${sel ? `<div class="day"><div class="dh"><b>${esc(day(sel))}</b><small>${sel === td ? '<span class="tag">Today</span>' : ""}</small><button type="button" class="add" data-cl="${sel}">+ Log</button></div>${on.map(x => entry(x)).join("") || '<p class="rd">Nothing logged</p>'}</div>` : `<p class="rd">${es.length ? "Tap a day to see what you did." : "Nothing logged this month."}</p>`}</section>`;
+}
 function renderHome() {
   bar("Lift & Rehab", false, new Date().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })); segs(null);
   dayPanels(ORDER, upNext());
@@ -1461,7 +1480,7 @@ function renderHome() {
   const amx = st.h.filter(x => x.d < today() && x.d >= daysAgo(2) && !x.am && x.s !== "cardio").sort((a, b) => a.d < b.d ? 1 : -1)[0];
   const amCard = amx ? `<section class="am" aria-label="Morning check"><b>Morning check: ${esc(nameOf(amx))}, ${esc(day(amx.d))}</b><p>Compared with before that session, how do the shoulder and ankle feel this morning?</p>
     <div class="row"><button type="button" class="btn go" data-am="ok" data-id="${amx.id}">No worse</button>${[["s", "Shoulder worse"], ["a", "Ankle worse"], ["sa", "Both worse"]].map(([j, l]) => `<button type="button" class="btn" data-am="worse" data-j="${j}" data-id="${amx.id}">${l}</button>`).join("")}<button type="button" class="btn" data-am="skip" data-id="${amx.id}">Skip</button></div></section>` : "";
-  $("body").innerHTML = amCard + strip + cardioCard(false) + `<p class="rule"><b>Pain rule.</b> Up to 3/10 during an exercise is fine if the joint feels no worse the next morning. Sharp or pinching pain means lighten the load or skip it today.</p>`;
+  $("body").innerHTML = amCard + strip + cardioCard(false) + `<p class="rule"><b>Pain rule.</b> Up to 3/10 during an exercise is fine if the joint feels no worse the next morning. Sharp or pinching pain means lighten the load or skip it today.</p>` + calendar();
 }
 
 function renderSession(k) {
@@ -1696,6 +1715,15 @@ document.addEventListener("click", ev => {
   if (t.dataset.gnow !== undefined) { autoSync(true); return; }
   if (t.dataset.cadd !== undefined) { openLog({ mode: "add", d: today(), s: "cardio" }); return; }
   if (t.dataset.radd !== undefined) { openLog({ mode: "add", d: today(), s: rehabNext() }); return; }
+  if (view.name === "home") {
+    if (t.dataset.ed) { openLog({ mode: "edit", id: t.dataset.ed }); return; }
+    if (t.dataset.cl) { openLog({ mode: "add", d: t.dataset.cl, s: upNext() }); return; }
+    if (t.dataset.cm || t.dataset.cd) { // redraw only the calendar, so the athlete keeps moving
+      const at = t.dataset.cd ? `[data-cd="${t.dataset.cd}"]` : `[data-cm="${t.dataset.cm}"]`;
+      if (t.dataset.cd) view.cd = t.dataset.cd; else { view.cm = Math.min(0, (view.cm || 0) + +t.dataset.cm); view.cd = ""; }
+      $("cal").outerHTML = calendar(); $("cal").querySelector(at)?.focus({ preventScroll: true }); return;
+    }
+  }
   if (view.name === "rehab") {
     if (t.dataset.rg) { const k = t.dataset.k, by = t.dataset.rg; st.rg[k] = Math.max(0, Math.min(14, st.rg[k] + +by)); save(); render(); document.querySelector(`[data-rg="${by}"][data-k="${k}"]`)?.focus({ preventScroll: true }); return; }
     if (t.dataset.ed) { openLog({ mode: "edit", id: t.dataset.ed }); return; }
