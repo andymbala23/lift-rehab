@@ -1367,7 +1367,7 @@ function renderCardio() {
       <div class="setr"><span>Distance</span><span class="unit" role="group" aria-label="Distance units">${["mi", "km"].map(u => `<button type="button" data-du="${u}" aria-pressed="${st.du === u}">${u}</button>`).join("")}</span></div></section>
     <div>${auto.key ? "" : HOWTO(any)}${autoHow()}${auto.key || st.ci ? HRHOW() : ""}</div>`;
 }
-// ---- Coach ----
+// ---- Senpai, the coach ----
 // Compares a workout with your own earlier ones. Everything is worked out here on the device: it only states what the log shows,
 // waits for heart rate that is still syncing, never judges heart rate without pace when there is one, and sticks to the pain rule.
 const med = a => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
@@ -1435,7 +1435,7 @@ function coach(x) { // [{ t: text, w: needs care }], most important first
 }
 const newest = f => st.h.filter(x => x.d <= today() && f(x)).sort(byTime)[0];
 const coachList = ls => `<ul>${ls.map(l => `<li${l.w ? ' class="w"' : ""}>${esc(l.t)}</li>`).join("")}</ul>`;
-const coachCard = x => { const ls = x ? coach(x) : []; return ls.length ? `<section class="co" data-c="${kind(x)}"><div class="sh"><h2>Coach</h2><span>${esc(nameOf(x))} · ${esc(day(x.d))}</span></div>${coachList(ls)}</section>` : ""; };
+const coachCard = x => { const ls = x ? coach(x) : []; return ls.length ? `<section class="co" data-c="${kind(x)}"><div class="sh"><h2>Senpai</h2><span>${esc(nameOf(x))} · ${esc(day(x.d))}</span></div>${coachList(ls)}</section>` : ""; };
 
 // Average and max heart rate for one kind of cardio at a time, so like is compared with like.
 function heartCard(es) {
