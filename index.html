@@ -1649,10 +1649,11 @@ function review() {
   lg.rev.split(/\r?\n/).slice(0, 60).forEach(l => { const m = l.match(/^(week|sum|up|watch|next|note):\s*(.+)$/); if (!m) return; const t = m[2].trim().slice(0, 500); if (Array.isArray(o[m[1]])) { if (o[m[1]].length < 5) o[m[1]].push(t); } else o[m[1]] = t; });
   return /^\d{4}-\d\d-\d\d$/.test(o.week || "") && o.sum && monOf(o.week) === o.week ? o : null;
 }
+const revId = o => `${o.week} ${(lg.rev.match(/^made: *(\S+)/m) || [])[1] || ""}`; // a newer review of the same week shows again
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 function reviewCard(wk) { // on Home until you close it or the next week ends; in the Log on the week it is about
   const o = review(); if (!o || (wk ? o.week !== wk : o.week < weekDays(-1)[0])) return "";
-  const shut = !wk && mem.get("revok") === o.week, sp = `${short(o.week)} – ${short(addDays(o.week, 6))}`;
+  const shut = !wk && mem.get("revok") === revId(o), sp = `${short(o.week)} – ${short(addDays(o.week, 6))}`;
   if (shut) return `<button type="button" class="rl rvs" data-rv="show">Senpai's week · ${esc(sp)} <b>›</b></button>`;
   return `<section class="co rv"><div class="sh"><h2>Senpai's week</h2><span>${esc(sp)}</span></div><p class="rs">${esc(o.sum)}</p>${REV.filter(([k]) => o[k].length).map(([k, t]) => `<h3>${t}</h3>${coachList(o[k].map(t => ({ t, w: k === "watch" })))}`).join("")}<p class="rd">Written by Claude from your log. It isn't medical advice.</p>${wk ? "" : `<button type="button" class="btn" data-rv="ok">Got it</button>`}</section>`;
 }
@@ -1980,7 +1981,7 @@ document.addEventListener("click", ev => {
   if (t.dataset.gnow !== undefined) { autoSync(true); return; }
   if (t.dataset.cadd !== undefined) { openLog({ mode: "add", d: today(), s: "cardio" }); return; }
   if (t.dataset.obx) { if (t.dataset.obx === "take") takeCopy(); else if (confirm("Write this app's log over the one in your private box?")) { lg.other = null; render(); sendLog(true); } return; }
-  if (t.dataset.rv) { const o = review(); mem.set("revok", t.dataset.rv === "ok" && o ? o.week : ""); render(); return; }
+  if (t.dataset.rv) { const o = review(); mem.set("revok", t.dataset.rv === "ok" && o ? revId(o) : ""); render(); return; }
   if (t.dataset.radd !== undefined) { openLog({ mode: "add", d: today(), s: rehabNext() }); return; }
   if (view.name === "home") {
     if (t.dataset.ed) { openLog({ mode: "edit", id: t.dataset.ed }); return; }
@@ -2084,7 +2085,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=27"></script>
+<script type="module" src="fig3d.js?v=28"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
