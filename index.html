@@ -241,6 +241,12 @@ main{padding-block:24px 48px;display:flex;flex-direction:column;gap:34px}
 .co{border-left:6px solid var(--acc);padding:2px 0 2px 14px;display:flex;flex-direction:column;gap:10px}
 .co ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
 .co li{font-size:16px;line-height:1.45;font-weight:500}
+.rv{--acc:var(--ink)}
+.rv .rs{margin:0;font-size:18px;line-height:1.4;font-weight:700}
+.rv h3{margin:6px 0 -4px;font-size:15px}
+.rv .btn{align-self:flex-start}
+.rvs{border:0;background:none;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer}
+.ob{display:flex;flex-direction:column;gap:8px}.ob span{font-weight:500}
 .co li.w{color:#0a0a0a;background:#ffd66b;padding:9px 12px;font-weight:600}
 
 /* Cardio */
@@ -1116,7 +1122,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const fixIds = () => st.h.forEach(x => { if (!x.id) x.id = uid(); });
 const fixState = () => { fixIds(); st.t = st.t || {}; st.r = st.r || {}; st.sw = Object.fromEntries(Object.keys(ALT).filter(id => st.sw && st.sw[id] === true).map(id => [id, true])); st.u = st.u === "kg" ? "kg" : "lb"; st.cg = st.cg > 0 ? st.cg : 150; st.rg = Object.fromEntries(["shoulder", "ankle"].map(k => { const v = st.rg && st.rg[k]; return [k, Number.isInteger(v) && v >= 0 && v <= 14 ? v : 2]; })); st.cx = Array.isArray(st.cx) ? st.cx : []; if (st.du !== "mi" && st.du !== "km") st.du = /-(US|GB|LR|MM)$/.test(navigator.language || "") ? "mi" : "km"; };
 fixState();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} sendSoon(); };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1125,12 +1131,12 @@ const today = () => iso(new Date());
 const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 const day = s => parse(s).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 const short = s => parse(s).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-// Weeks run Sunday to Saturday. off 0 = this week, -1 = last week.
-const weekDays = off => { const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - s.getDay() + off * 7); return Array.from({ length: 7 }, (_, i) => { const d = new Date(s); d.setDate(s.getDate() + i); return iso(d); }); };
-// A week earns a star when pull, push and leg day are all logged between Sunday and Saturday.
-const sunOf = s => { const d = parse(s); d.setDate(d.getDate() - d.getDay()); return iso(d); };
+// Weeks run Monday to Sunday. off 0 = this week, -1 = last week.
+const weekDays = off => { const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - (s.getDay() + 6) % 7 + off * 7); return Array.from({ length: 7 }, (_, i) => { const d = new Date(s); d.setDate(s.getDate() + i); return iso(d); }); };
+// A week earns a star when pull, push and leg day are all logged between Monday and Sunday.
+const monOf = s => { const d = parse(s); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); };
 const left = ds => ORDER.filter(k => !st.h.some(x => x.s === k && ds.includes(x.d)));
-const stars = () => { const w = {}; st.h.forEach(x => { if (ORDER.includes(x.s)) (w[sunOf(x.d)] = w[sunOf(x.d)] || new Set()).add(x.s); }); return Object.keys(w).filter(k => w[k].size === ORDER.length).sort(); };
+const stars = () => { const w = {}; st.h.forEach(x => { if (ORDER.includes(x.s)) (w[monOf(x.d)] = w[monOf(x.d)] || new Set()).add(x.s); }); return Object.keys(w).filter(k => w[k].size === ORDER.length).sort(); };
 const streak = () => { const got = new Set(stars()); let n = 0, d = parse(weekDays(0)[0]); if (!got.has(iso(d))) d.setDate(d.getDate() - 7); while (got.has(iso(d))) { n++; d.setDate(d.getDate() - 7); } return n; };
 // ---- Units, per-set records and exercise history ----
 const num = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(n) ? n : null; };
@@ -1148,7 +1154,7 @@ const doseReps = it => (it.dose.match(/×\s*(\d+)/) || [])[1] || "";
 // ---- Rehab progress ----
 const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); };
 // Week of the cuff routine: only weeks with a shoulder, pull or push session count, so a skipped week doesn't move it on.
-const cuffWeek = () => { const w = sunOf(today()); return new Set(st.h.filter(x => ["pull", "push", "shoulder"].includes(x.s)).map(x => sunOf(x.d)).filter(d => d < w)).size + 1; };
+const cuffWeek = () => { const w = monOf(today()); return new Set(st.h.filter(x => ["pull", "push", "shoulder"].includes(x.s)).map(x => monOf(x.d)).filter(d => d < w)).size + 1; };
 // Pain is scored per joint (ps shoulder, pa ankle) and pain holds the worst of them. Sessions saved before that only have pain.
 const byJoint = x => x.ps != null || x.pa != null;
 const anklePain = x => byJoint(x) ? x.pa ?? null : x.pain ?? null;
@@ -1171,7 +1177,7 @@ const cardioMin = ds => st.h.reduce((a, x) => a + (x.s === "cardio" && ds.includ
 const KM = { km: 1, mi: 1.609344, m: 0.001, yd: 0.0009144 };
 const dist = x => x.dist ? `${+(x.dist * KM[x.du || "km"] / KM[st.du]).toFixed(2)} ${st.du}` : "";
 const cardioTxt = x => [dist(x), x.kcal ? `${x.kcal} kcal` : "", x.hr ? `${x.hr} bpm average${x.hx ? `, ${x.hx} max` : ""}` : x.hx ? `${x.hx} bpm max` : ""].filter(Boolean);
-// Weekly rehab goal: shoulder and ankle sessions, Sunday to Saturday. 0 means no goal for that joint.
+// Weekly rehab goal: shoulder and ankle sessions, Monday to Sunday. 0 means no goal for that joint.
 const rehabN = () => { const wk = weekDays(0); return Object.fromEntries(REHAB.map(k => [k, st.h.filter(x => x.s === k && wk.includes(x.d)).length])); };
 const rehabHit = was => { const n = rehabN(); return REHAB.find(k => st.rg[k] && was[k] < st.rg[k] && n[k] >= st.rg[k]); };
 const goalHit = (before, after) => { if (before < st.cg && after >= st.cg) { splash("cardio", "Cardio goal hit"); return true; } return false; };
@@ -1588,6 +1594,71 @@ const BOX = "https://api.github.com/repos/andymbala23/lift-rehab-data/issues/1",
 let auto = { key: "", at: 0, sent: "", err: "", body: "" };
 try { auto.key = localStorage.getItem(GKEY) || ""; } catch (e) {}
 const readBox = key => fetch(BOX, { cache: "no-store", headers: { Authorization: "Bearer " + key, Accept: "application/vnd.github+json" } }).then(res => { if (!res.ok) throw Object.assign(new Error("box"), { code: res.status }); return res.json(); });
+// ---- Copy of the log, and Senpai's weekly review ----
+// The same private repository has two more issues: this app keeps a copy of the log in one, and a Claude task that runs on Sunday nights
+// leaves its review in the other. A copy is never written over a log from another copy of the app without asking.
+const LOGBOX = BOX.replace(/1$/, "2"), REVBOX = BOX.replace(/1$/, "3");
+const mem = { get: k => { try { return localStorage.getItem("lift-rehab-" + k) || ""; } catch (e) { return ""; } }, set: (k, v) => { try { localStorage.setItem("lift-rehab-" + k, v); } catch (e) {} } };
+const lg = { busy: false, err: "", other: null, rev: mem.get("rev") };
+const devId = () => { let d = mem.get("dev"); if (!d) mem.set("dev", d = uid()); return d; };
+const logKey = () => { const t = JSON.stringify([st.h, st.rg, st.cg, st.sw, st.cx, st.u, st.du]); let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = a * 33 ^ c; b = b * 31 ^ c; } return `${t.length}.${a >>> 0}.${b >>> 0}`; };
+const boxCall = (url, body) => fetch(url, { method: body == null ? "GET" : "PATCH", cache: "no-store", headers: { Authorization: "Bearer " + auto.key, Accept: "application/vnd.github+json", ...(body == null ? {} : { "Content-Type": "application/json" }) }, ...(body == null ? {} : { body: JSON.stringify({ body }) }) }).then(res => { if (!res.ok) throw Object.assign(new Error("box"), { code: res.status }); return res.json(); });
+const through = (bytes, T) => new Response(new Blob([bytes]).stream().pipeThrough(T)).arrayBuffer().then(b => new Uint8Array(b));
+async function packLog() {
+  const names = {}, say = {}, since = daysAgo(35);
+  st.h.forEach(x => { (x.ex || []).forEach(e => { if (EX[e.id]) names[e.id] = EX[e.id].name; }); if (x.d >= since) say[x.id] = coach(x).map(l => l.t); });
+  const at = new Date().toISOString(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone, { bk, ...data } = st;
+  const txt = JSON.stringify({ app: "lift-rehab", v: 1, saved: at, data, names, say }), z = await through(new TextEncoder().encode(txt), new CompressionStream("gzip"));
+  let bin = ""; for (let i = 0; i < z.length; i += 8192) bin += String.fromCharCode(...z.subarray(i, i + 8192));
+  const body = JSON.stringify({ v: 1, dev: devId(), at, tz, n: st.h.length }) + "\n" + btoa(bin);
+  if (body.length > 65000) throw Object.assign(new Error("big"), { big: true });
+  return body;
+}
+async function unpackLog(body) {
+  const [a, b] = String(body || "").split(/\r?\n/); if (!b) return null;
+  const head = JSON.parse(a), txt = new TextDecoder().decode(await through(Uint8Array.from(atob(b.trim()), c => c.charCodeAt(0)), new DecompressionStream("gzip"))), j = JSON.parse(txt);
+  if (!j.data || !Array.isArray(j.data.h) || !j.data.c) throw new Error("bad copy");
+  return { ...head, saved: j.saved, data: j.data };
+}
+function sendSoon() { clearTimeout(sendSoon.t); sendSoon.t = setTimeout(sendLog, 1500); }
+async function sendLog(take) { // take: you said to replace the other copy's log
+  if (!auto.key || lg.busy || !window.CompressionStream) return;
+  const key = logKey(), was = lg.err, had = !!lg.other; if (!take && (key === mem.get("sent") || lg.other)) return;
+  lg.busy = true;
+  try {
+    const old = String((await boxCall(LOGBOX)).body || "");
+    if (!take && old.trim() && !old.startsWith(`{"v":1,"dev":"${devId()}"`)) {
+      const o = await unpackLog(old).catch(() => null), mine = new Set(st.h.map(x => x.id));
+      if (o && o.data.h.some(x => !mine.has(x.id))) { lg.other = o; return; }
+    }
+    if (!st.h.length && !take) return;
+    await boxCall(LOGBOX, await packLog()); mem.set("sent", key); mem.set("sentat", new Date().toISOString()); lg.err = ""; lg.other = null;
+  } catch (e) { lg.err = e.big ? "Your log is too big for the private copy now. Ask Claude to split it" : boxErr(e) || "The last copy didn't go through. It tries again next time you open the app"; }
+  finally { lg.busy = false; if (logKey() !== key) sendSoon(); if ((lg.err !== was || !!lg.other !== had || view.name === "log") && !window.liftBusy()) { const y = scrollY; render(); scrollTo(0, y); } }
+}
+function takeCopy() {
+  const o = lg.other; if (!o || !confirm(`Replace this app's log (${st.h.length} entries) with the one in your private box (${o.data.h.length} entries)?`)) return;
+  st = Object.assign({ c: {}, w: {}, cur: {}, h: [], t: {}, r: {}, u: "lb" }, o.data); fixState(); lg.other = null; save(); keep(); render(); toast("Log restored");
+}
+const otherCard = () => lg.other ? `<section class="warn ob"><b>Your private box has a log from another copy of this app</b><span>It has ${lg.other.data.h.length} entries, saved ${esc(new Date(lg.other.saved).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}. This app has ${st.h.length}. Which one should be kept?</span><div class="row"><button type="button" class="btn" data-obx="take">Use the one in the box</button><button type="button" class="btn" data-obx="mine">Keep this app's log</button></div></section>` : "";
+const copyLine = () => { if (!auto.key) return ""; const t = mem.get("sentat"); return `<p>${lg.err ? `<b>${esc(lg.err)}.</b> ` : ""}${t ? `Your full log, with pain scores and notes, was last copied to your private box ${esc(new Date(t).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}. Senpai's weekly review reads that copy.` : "Your full log, with pain scores and notes, is copied to your private box for Senpai's weekly review. Nothing has been copied yet."}</p>`; };
+// The review is plain lines, each starting with what it is. Anything else in there is ignored.
+const REV = [["up", "Going well"], ["watch", "Watch"], ["next", "Next week"], ["note", "Also"]];
+function review() {
+  const o = { up: [], watch: [], next: [], note: [], sum: "" };
+  lg.rev.split(/\r?\n/).slice(0, 60).forEach(l => { const m = l.match(/^(week|sum|up|watch|next|note):\s*(.+)$/); if (!m) return; const t = m[2].trim().slice(0, 500); if (Array.isArray(o[m[1]])) { if (o[m[1]].length < 5) o[m[1]].push(t); } else o[m[1]] = t; });
+  return /^\d{4}-\d\d-\d\d$/.test(o.week || "") && o.sum && monOf(o.week) === o.week ? o : null;
+}
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+function reviewCard(wk) { // on Home until you close it or the next week ends; in the Log on the week it is about
+  const o = review(); if (!o || (wk ? o.week !== wk : o.week < weekDays(-1)[0])) return "";
+  const shut = !wk && mem.get("revok") === o.week, sp = `${short(o.week)} – ${short(addDays(o.week, 6))}`;
+  if (shut) return `<button type="button" class="rl rvs" data-rv="show">Senpai's week · ${esc(sp)} <b>›</b></button>`;
+  return `<section class="co rv"><div class="sh"><h2>Senpai's week</h2><span>${esc(sp)}</span></div><p class="rs">${esc(o.sum)}</p>${REV.filter(([k]) => o[k].length).map(([k, t]) => `<h3>${t}</h3>${coachList(o[k].map(t => ({ t, w: k === "watch" })))}`).join("")}<p class="rd">Written by Claude from your log. It isn't medical advice.</p>${wk ? "" : `<button type="button" class="btn" data-rv="ok">Got it</button>`}</section>`;
+}
+function getReview() {
+  return boxCall(REVBOX).then(j => { const b = String(j.body || ""); if (b === lg.rev) return; lg.rev = b; mem.set("rev", b); if (/^(home|log)$/.test(view.name) && !window.liftBusy()) { const y = scrollY; render(); scrollTo(0, y); } }).catch(() => {});
+}
 const boxErr = e => e.code === 401 ? "The key has expired or isn't right. Make a new one and connect again" : e.code === 403 || e.code === 404 ? "The key can't open lift-rehab-data. Check its repository and that Issues is set to Read and write" : "";
 function autoSync(force) {
   if (!auto.key || auto.busy || (!force && Date.now() - auto.at < 60000)) return;
@@ -1603,7 +1674,7 @@ function autoSync(force) {
     if (add.length && !(calm && goalHit(before, cardioMin(weekDays(0))))) toast(`${add.length} workout${add.length === 1 ? "" : "s"} added from your Fitbit`);
     else if (hn && !add.length) toast(hrMsg(hn));
     else if (force && !add.length) toast(got.length ? "Nothing new" : "No workouts have arrived yet");
-  }).catch(e => { auto.err = boxErr(e); auto.at = Date.now(); if (view.name === "cardio" && !window.liftBusy()) render(); if (force) toast(auto.err || "Couldn't check. Are you online?"); }).finally(() => { auto.busy = false; });
+  }).catch(e => { auto.err = boxErr(e); auto.at = Date.now(); if (view.name === "cardio" && !window.liftBusy()) render(); if (force) toast(auto.err || "Couldn't check. Are you online?"); }).finally(() => { auto.busy = false; sendSoon(); getReview(); });
 }
 function connectBox() {
   const key = $("ghk").value.trim().replace(/^Bearer\s+/i, ""); if (!/^[A-Za-z0-9_]{20,255}$/.test(key)) { toast("That doesn't look like a GitHub key"); return; }
@@ -1655,7 +1726,7 @@ function calendar() {
     return `<button type="button" class="cday${d === td ? " now" : ""}${ks.length ? " has" : ""}" data-cd="${d}" aria-pressed="${d === sel}" aria-label="${esc(day(d))}: ${f.length ? esc(f.map(nameOf).join(", ")) : "nothing logged"}"${d > td && !f.length ? " disabled" : ""}${ks.length ? ` style="background:linear-gradient(${ks.map((k, j) => `var(--${k}) ${j * w}% ${(j + 1) * w}%`).join(",")})"` : ""}><span>${i + 1}</span></button>`; };
   return `<section class="days cal" id="cal"><div class="wnav"><button type="button" class="ib" data-cm="-1" aria-label="Previous month"${any ? "" : " disabled"}>‹</button><h2 aria-live="polite">${esc(first.toLocaleDateString(undefined, { month: "long" }))}</h2><button type="button" class="ib" data-cm="1" aria-label="Next month"${view.cm < 0 ? "" : " disabled"}>›</button>
       <span class="rng">${first.getFullYear()} · ${nw} workout${nw === 1 ? "" : "s"}${nr ? ` · ${nr} rehab` : ""} · ${days} active day${days === 1 ? "" : "s"}</span></div>
-    <div class="cgr">${[..."SMTWTFS"].map(c => `<small aria-hidden="true">${c}</small>`).join("")}${"<i></i>".repeat(first.getDay())}${Array.from({ length: n }, (_, i) => cell(i)).join("")}</div>
+    <div class="cgr">${[..."MTWTFSS"].map(c => `<small aria-hidden="true">${c}</small>`).join("")}${"<i></i>".repeat((first.getDay() + 6) % 7)}${Array.from({ length: n }, (_, i) => cell(i)).join("")}</div>
     ${es.length ? `<p class="ckey">${kinds(es).map(k => `<span><i class="dot k-${k}"></i>${SHORT[k] || "Other"}</span>`).join("")}</p>` : ""}
     ${sel ? `<div class="day"><div class="dh"><b>${esc(day(sel))}</b><small>${sel === td ? '<span class="tag">Today</span>' : ""}</small><button type="button" class="add" data-cl="${sel}">+ Log</button></div>${on.map(x => entry(x)).join("") || '<p class="rd">Nothing logged</p>'}</div>` : `<p class="rd">${es.length ? "Tap a day to see what you did." : "Nothing logged this month."}</p>`}</section>`;
 }
@@ -1665,11 +1736,11 @@ function renderHome() {
   showDay();
   const wd = weekDays(0), td = today(), we = st.h.filter(x => wd.includes(x.d)), ns = stars().length, nr = we.filter(isRehab).length, nw = we.length - nr, rn = rehabN(), rgo = REHAB.filter(k => st.rg[k]);
   const strip = `<a href="#log" aria-label="This week. Open the training log"><div class="sh"><h2>This week${left(wd).length ? "" : ' <span class="star">★</span>'}</h2><span>${nw} workout${nw === 1 ? "" : "s"}${nr ? ` · ${nr} rehab` : ""} · ${ns} ★</span></div>
-    <span class="strip">${wd.map((d, i) => { const f = we.filter(x => x.d === d), g = f.filter(x => x.s !== "cardio"), top = g.filter(x => !isRehab(x)).pop() || g[g.length - 1] || f[0]; return `<span class="wd${d === td ? " now" : ""}${g.length && g.length < f.length ? " cd" : ""}"${top ? ` data-c="${kind(top)}"` : ""} aria-label="${esc(day(d))}${f.length ? ": " + esc(f.map(nameOf).join(", ")) : ""}"><small>${"SMTWTFS"[i]}</small><b>${parse(d).getDate()}</b></span>`; }).join("")}</span></a>${rgo.length ? `<a class="rl" href="#rehab">Rehab goal ${rgo.map(k => `<i class="dot k-${k}"></i>${SHORT[k]} ${rn[k]} of ${st.rg[k]}${rn[k] >= st.rg[k] ? " ✓" : ""}`).join(" ")} <b>›</b></a>` : ""}`;
+    <span class="strip">${wd.map((d, i) => { const f = we.filter(x => x.d === d), g = f.filter(x => x.s !== "cardio"), top = g.filter(x => !isRehab(x)).pop() || g[g.length - 1] || f[0]; return `<span class="wd${d === td ? " now" : ""}${g.length && g.length < f.length ? " cd" : ""}"${top ? ` data-c="${kind(top)}"` : ""} aria-label="${esc(day(d))}${f.length ? ": " + esc(f.map(nameOf).join(", ")) : ""}"><small>${"MTWTFSS"[i]}</small><b>${parse(d).getDate()}</b></span>`; }).join("")}</span></a>${rgo.length ? `<a class="rl" href="#rehab">Rehab goal ${rgo.map(k => `<i class="dot k-${k}"></i>${SHORT[k]} ${rn[k]} of ${st.rg[k]}${rn[k] >= st.rg[k] ? " ✓" : ""}`).join(" ")} <b>›</b></a>` : ""}`;
   const amx = st.h.filter(x => x.d < today() && x.d >= daysAgo(2) && !x.am && x.s !== "cardio").sort((a, b) => a.d < b.d ? 1 : -1)[0];
   const amCard = amx ? `<section class="am" aria-label="Morning check"><b>Morning check: ${esc(nameOf(amx))}, ${esc(day(amx.d))}</b><p>Compared with before that session, how do the shoulder and ankle feel this morning?</p>
     <div class="row"><button type="button" class="btn go" data-am="ok" data-id="${amx.id}">No worse</button>${[["s", "Shoulder worse"], ["a", "Ankle worse"], ["sa", "Both worse"]].map(([j, l]) => `<button type="button" class="btn" data-am="worse" data-j="${j}" data-id="${amx.id}">${l}</button>`).join("")}<button type="button" class="btn" data-am="skip" data-id="${amx.id}">Skip</button></div></section>` : "";
-  $("body").innerHTML = amCard + strip + coachCard(newest(x => x.d >= daysAgo(2))) + cardioCard(false) + `<p class="rule"><b>Pain rule.</b> Up to 3/10 during an exercise is fine if the joint feels no worse the next morning. Sharp or pinching pain means lighten the load or skip it today.</p>` + calendar();
+  $("body").innerHTML = otherCard() + amCard + reviewCard() + strip + coachCard(newest(x => x.d >= daysAgo(2))) + cardioCard(false) + `<p class="rule"><b>Pain rule.</b> Up to 3/10 during an exercise is fine if the joint feels no worse the next morning. Sharp or pinching pain means lighten the load or skip it today.</p>` + calendar();
 }
 
 const KIND = id => Object.values(ALT).some(a => a.id === id) ? "cable" : "dumbbells";
@@ -1740,11 +1811,11 @@ function entry(x, dated) {
 }
 // Both joints side by side: what's counted toward the next exercise, and the latest pain score.
 function rehabProgress() {
-  const wk = sunOf(today()), now = st.h.some(x => ["pull", "push", "shoulder"].includes(x.s) && sunOf(x.d) === wk), w = Math.min(4, cuffWeek() - 1 + (now ? 1 : 0)), open = cuffWeek() >= 5, a = hopRun();
+  const wk = monOf(today()), now = st.h.some(x => ["pull", "push", "shoulder"].includes(x.s) && monOf(x.d) === wk), w = Math.min(4, cuffWeek() - 1 + (now ? 1 : 0)), open = cuffWeek() >= 5, a = hopRun();
   const last = (f, S) => st.h.filter(x => (byJoint(x) || S.includes(x.s)) && f(x) != null).sort((p, q) => p.d < q.d ? 1 : -1)[0];
   const pain = (f, S) => { const x = last(f, S); return x ? `Last pain ${f(x)}/10, ${esc(short(x.d))}` : "No pain score yet"; };
   const row = (k, n, of, what, txt, p) => `<div class="rp" data-c="${k}"><h3>${SHORT[k]}</h3><p><b>${n} of ${of}</b> ${what}</p><span class="pb" aria-hidden="true">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="f1"' : ""}></i>`).join("")}</span><small>${txt}</small><small>${p}</small></div>`;
-  return row("shoulder", w, 4, "weeks done", open ? '<span class="ok">Side-lying rotation unlocked</span>' : w === 4 ? "Side-lying rotation unlocks on Sunday" : `${now ? "This week counts. " : "This week doesn't count yet. "}A week counts with a shoulder, pull or push session. 4 weeks unlock side-lying rotation.`, pain(x => byJoint(x) ? x.ps : x.pain, ["shoulder", "pull", "push"]))
+  return row("shoulder", w, 4, "weeks done", open ? '<span class="ok">Side-lying rotation unlocked</span>' : w === 4 ? "Side-lying rotation unlocks on Monday" : `${now ? "This week counts. " : "This week doesn't count yet. "}A week counts with a shoulder, pull or push session. 4 weeks unlock side-lying rotation.`, pain(x => byJoint(x) ? x.ps : x.pain, ["shoulder", "pull", "push"]))
     + row("ankle", a, 3, "good sessions in a row", a >= 3 ? '<span class="ok">Hops unlocked</span>' : "Leg or ankle sessions with ankle pain of 2/10 or lower. 3 in a row unlock hops.", pain(anklePain, ["ankle", "legs"]));
 }
 function renderRehab() {
@@ -1753,7 +1824,7 @@ function renderRehab() {
   const cnt = rehabN(), dl = 7 - wk.indexOf(today());
   const gr = k => { const c = cnt[k], g = st.rg[k], N = SHORT[k]; return `<div class="rp" data-c="${k}"><div class="gh"><h3>${N}</h3><span class="gs"><button type="button" class="ib" data-rg="-1" data-k="${k}" aria-label="Lower the ${N.toLowerCase()} goal"${g ? "" : " disabled"}>−</button><button type="button" class="ib" data-rg="1" data-k="${k}" aria-label="Raise the ${N.toLowerCase()} goal"${g < 14 ? "" : " disabled"}>+</button></span></div>
       <p><b>${g ? `${c} of ${g}` : c}</b> session${(g || c) === 1 ? "" : "s"}</p>${g ? `<span class="pb" aria-hidden="true">${Array.from({ length: g }, (_, i) => `<i${i < c ? ' class="f1"' : ""}></i>`).join("")}</span>` : ""}<small>${!g ? "No goal set. Tap + to set one." : c >= g ? '<span class="ok">Goal met this week</span>' : `${g - c} to go, ${dl === 1 ? "last day of the week" : `${dl} days left, counting today`}`}</small></div>`; };
-  $("body").innerHTML = coachCard(es[0] && newest(isRehab)) + `<section class="days"><div class="sh"><h2>Weekly goal</h2><span>Sunday to Saturday</span></div>${REHAB.map(gr).join("")}
+  $("body").innerHTML = coachCard(es[0] && newest(isRehab)) + `<section class="days"><div class="sh"><h2>Weekly goal</h2><span>Monday to Sunday</span></div>${REHAB.map(gr).join("")}
       <p class="rd">Only shoulder and ankle rehab sessions count here, not the warm-ups in your lifting days. Use − and + to match what your physio gave you.</p>
       <div class="tiles two"><div class="tile"><b>${ws.min}</b><small>Minutes this week</small></div><div class="tile"><b>${ws.pain}</b><small>Average pain this week</small></div></div></section>
     <section class="days"><div class="sh"><h2>Rehab progress</h2></div>${rehabProgress()}</section>
@@ -1766,10 +1837,10 @@ function renderLog() {
   const off = view.wk || 0, days = weekDays(off), td = today(), es = st.h.filter(x => days.includes(x.d) && !isRehab(x)), rs = st.h.filter(x => days.includes(x.d) && isRehab(x)), ws = weekStats(es);
   bar("Log", true, ""); segs(null); paint(upNext());
   const title = off === 0 ? "This week" : off === -1 ? "Last week" : `Week of ${short(days[0])}`;
-  $("body").innerHTML = (off === 0 ? coachCard(newest(x => !isRehab(x) && x.d >= daysAgo(6))) : "") + `<section class="days">
-    <div class="wnav"><button type="button" class="ib" data-wk="-1" aria-label="Previous week">‹</button><h2>${title}</h2>${off < 0 ? `<button type="button" class="add" data-wk="0">This week</button>` : ""}<button type="button" class="ib" data-wk="1" aria-label="Next week"${off >= 0 ? " disabled" : ""}>›</button><span class="rng">Sun ${esc(short(days[0]))} – Sat ${esc(short(days[6]))}</span></div>
+  $("body").innerHTML = (off === 0 ? coachCard(newest(x => !isRehab(x) && x.d >= daysAgo(6))) : "") + reviewCard(days[0]) + `<section class="days">
+    <div class="wnav"><button type="button" class="ib" data-wk="-1" aria-label="Previous week">‹</button><h2>${title}</h2>${off < 0 ? `<button type="button" class="add" data-wk="0">This week</button>` : ""}<button type="button" class="ib" data-wk="1" aria-label="Next week"${off >= 0 ? " disabled" : ""}>›</button><span class="rng">Mon ${esc(short(days[0]))} – Sun ${esc(short(days[6]))}</span></div>
     ${(() => { const l = left(days), all = stars().length, sk = streak();
-      return `<div class="goal${l.length ? "" : " won"}"><span class="star big" aria-hidden="true">${l.length ? "☆" : "★"}</span><span><b>${l.length ? off === 0 ? `${l.map(k => SESS[k].name).join(", ")} left for this week's star` : "No star this week" : "Week complete. Star earned"}</b><small>${all} star${all === 1 ? "" : "s"} total${sk > 1 ? ` · ${sk}-week streak` : ""} · Log pull, push and leg day between Sunday and Saturday</small></span></div>`; })()}
+      return `<div class="goal${l.length ? "" : " won"}"><span class="star big" aria-hidden="true">${l.length ? "☆" : "★"}</span><span><b>${l.length ? off === 0 ? `${l.map(k => SESS[k].name).join(", ")} left for this week's star` : "No star this week" : "Week complete. Star earned"}</b><small>${all} star${all === 1 ? "" : "s"} total${sk > 1 ? ` · ${sk}-week streak` : ""} · Log pull, push and leg day between Monday and Sunday</small></span></div>`; })()}
     <div class="tiles"><div class="tile"><b>${ws.n}</b><small>Workouts</small></div><div class="tile"><b>${ws.sets}</b><small>Sets done</small></div><div class="tile"><b>${ws.min}</b><small>Minutes</small></div><div class="tile"><b>${ws.pain}</b><small>Average pain</small></div></div>
     ${off === 0 ? `<button type="button" class="btn go" data-plus>Log a workout</button>` : ""}
     ${days.map(d => { const de = es.filter(x => x.d === d), re = rs.filter(x => x.d === d), fut = d > td;
@@ -1779,7 +1850,7 @@ function renderLog() {
     <section class="days"><div class="sh"><h2>Settings and backup</h2></div>
       <div class="setr"><span>Weight units</span><span class="unit" role="group" aria-label="Weight units">${["lb", "kg"].map(u => `<button type="button" data-unit="${u}" aria-pressed="${st.u === u}">${u}</button>`).join("")}</span></div>
       <div class="setr"><button class="btn go" type="button" data-bk>Back up</button><button class="btn" type="button" data-rs>Restore</button><button class="btn" type="button" data-csv>Export CSV</button><input type="file" id="rsf" accept="application/json,.json" hidden>
-        <p>${st.bk ? `Last backup ${esc(day(st.bk))}.` : "No backup yet."} ${st.h.length >= 5 && (!st.bk || st.bk < daysAgo(14)) ? "<b>Back up now:</b> s" : "S"}ave the file to iCloud Drive or Files. Restore it on any phone to get your log back.${persisted ? " This device keeps your data safe from automatic clearing." : ""}</p></div></section>
+        <p>${st.bk ? `Last backup ${esc(day(st.bk))}.` : "No backup yet."} ${st.h.length >= 5 && (!st.bk || st.bk < daysAgo(14)) ? "<b>Back up now:</b> s" : "S"}ave the file to iCloud Drive or Files. Restore it on any phone to get your log back.${persisted ? " This device keeps your data safe from automatic clearing." : ""}</p>${copyLine()}</div>${otherCard()}</section>
     <section class="days"><div class="sh"><h2>Art and icon</h2></div>
       <div class="setr"><button class="btn" type="button" data-art>${Object.keys(art).length ? "Change art pack" : "Add art pack"}</button>${Object.keys(art).length ? `<button class="btn" type="button" data-art0>Remove art</button>` : ""}<input type="file" id="artf" accept="application/json,.json" hidden>
         <p>Drawings for each day, kept on this device only.${art.icon ? " For the new icon, open the app in Safari, add this pack there, then Share › Add to Home Screen. Back up your log first: a new icon starts with an empty log until you restore it." : ""}</p></div></section>
@@ -1908,6 +1979,8 @@ document.addEventListener("click", ev => {
   if (t.dataset.cimp !== undefined) { importCardio(); return; }
   if (t.dataset.gnow !== undefined) { autoSync(true); return; }
   if (t.dataset.cadd !== undefined) { openLog({ mode: "add", d: today(), s: "cardio" }); return; }
+  if (t.dataset.obx) { if (t.dataset.obx === "take") takeCopy(); else if (confirm("Write this app's log over the one in your private box?")) { lg.other = null; render(); sendLog(true); } return; }
+  if (t.dataset.rv) { const o = review(); mem.set("revok", t.dataset.rv === "ok" && o ? o.week : ""); render(); return; }
   if (t.dataset.radd !== undefined) { openLog({ mode: "add", d: today(), s: rehabNext() }); return; }
   if (view.name === "home") {
     if (t.dataset.ed) { openLog({ mode: "edit", id: t.dataset.ed }); return; }
@@ -1933,7 +2006,7 @@ document.addEventListener("click", ev => {
     if (t.dataset.gurl !== undefined) { copyText(BOX, "Address copied"); return; }
     if (t.dataset.ghead !== undefined) { copyText("Bearer " + auto.key, "Header value copied"); return; }
     if (t.dataset.gsee !== undefined) { openImport(auto.body, true); return; }
-    if (t.dataset.goff !== undefined) { if (confirm("Turn off automatic import? Your log stays as it is. To cancel the key too, delete it on GitHub.")) { auto = { key: "", at: 0, sent: "", err: "", body: "" }; try { localStorage.removeItem(GKEY); } catch (e) {} render(); toast("Automatic import is off"); } return; }
+    if (t.dataset.goff !== undefined) { if (confirm("Turn off automatic import? The weekly review and the private copy of your log stop too. Your log stays as it is. To cancel the key too, delete it on GitHub.")) { auto = { key: "", at: 0, sent: "", err: "", body: "" }; try { localStorage.removeItem(GKEY); } catch (e) {} render(); toast("Automatic import is off"); } return; }
     if (t.dataset.call !== undefined) { view.all = true; render(); return; }
   }
   if (t.dataset.plus !== undefined) { openLog({ mode: "add", d: today(), s: upNext() }); return; }
@@ -2000,7 +2073,7 @@ addEventListener("hashchange", route);
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => paintThumbs($("body")), 200); });
 
 // Lets the updater wait until you're not mid-workout or filling in the log form.
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") autoSync(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") autoSync(); else sendLog(); });
 window.liftBusy = () => view.name === "session" || $("dlg").open;
 function boot(d) { if (d && d.c) { st = Object.assign(st, d); fixState(); } route(); autoSync(); }
 window.claude?.hot?.snapshot?.(() => st);
@@ -2011,7 +2084,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=26"></script>
+<script type="module" src="fig3d.js?v=27"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
