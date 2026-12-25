@@ -1387,12 +1387,25 @@ function heartCard(es) {
     ${kinds.length > 1 ? `<div class="filters" role="group" aria-label="Type of cardio">${kinds.map(k => `<button type="button" class="f" data-hk="${esc(k)}" aria-pressed="${k === sel}">${esc(k)}</button>`).join("")}</div>` : ""}
     ${svg}<p id="hpv" aria-live="polite">${esc(say(last))}</p>${n > 1 ? "" : `<p class="rule">The chart starts after your second ${esc(sel.toLowerCase())} with heart rate.</p>`}</section>`;
 }
+// Runs on the iPhone inside the Shortcut. The Health filter there only goes by whole days, so this keeps the readings
+// from the workout itself. Input: "start # end # reading times # reading values". Output: "average; max; readings used".
+const HRJS = String.raw`const p = $text.split("#");
+const M = "JanFebMarAprMayJunJulAugSepOctNovDec";
+const R = /([A-Z][a-z]{2})[a-z]*\.? (\d+), (\d{4})\D+(\d+):(\d+)(?::\d+)?\s*([AP]M)?/g;
+const T = s => [...s.matchAll(R)].map(m => Date.UTC(m[3], M.indexOf(m[1]) / 3, m[2], m[6] ? m[4] % 12 + (m[6] == "PM" ? 12 : 0) : m[4], m[5]));
+const [a] = T(p[0]), [b] = T(p[1]), t = T(p[2]), v = (p[3].match(/[\d.]+/g) || []).map(Number);
+const x = v.filter((n, i) => t[i] >= a && t[i] <= b);
+const avg = x.reduce((s, n) => s + n, 0) / x.length;
+return (x.length ? Math.round(avg) + "; " + Math.round(Math.max(...x)) : "; ") + "; " + x.length + " of " + v.length + "/" + t.length;`;
 const HRHOW = () => `<details class="how"><summary>Add heart rate to the Shortcut</summary>
-      <ol><li>Open <b>Lift Cardio</b>. Inside the repeat, above <b>Text</b>, add <b>Find Health Samples</b>.</li>
-        <li>Set the type to <b>Heart Rate</b>. Add a filter: <b>Start Date</b> is between the <b>Start Date</b> and <b>End Date</b> of <b>Repeat Item</b>.</li>
-        <li>Under it, add <b>Calculate Statistics</b> twice, both using <b>Health Samples</b>. Set the first to <b>Average</b> and the second to <b>Maximum</b>.</li>
-        <li>In <b>Text</b>, after Calories, add <code>;</code> and the average, then <code>;</code> and the maximum.</li>
-        <li>Run it and allow it to read your heart rate. Workouts already in your log get theirs filled in.</li></ol></details>`;
+      <ol><li>In <b>Settings › Apps › Shortcuts › Advanced</b>, turn on <b>Allow Sharing Large Amounts of Data</b>. It applies to all your Shortcuts. Only each workout's average, max and number of readings are sent.</li>
+        <li>Open <b>Lift Cardio</b>. At the top of the repeat, add <b>Get Dates from Input</b> twice: one for <b>Repeat Item › Start Date</b>, one for <b>Repeat Item › End Date</b>.</li>
+        <li>Add <b>Adjust Date</b>: add <b>1 day</b> to the end date.</li>
+        <li>Add <b>Find Health Samples</b>. Type is <b>Heart Rate</b>, and <b>Start Date</b> is between the start date and the adjusted date. To put a date in, press and hold <b>Date</b> and tap <b>Select Variable</b>. Set <b>Unit</b> to <b>count/min</b>.</li>
+        <li>Add <b>Text</b> with four details and a <code>#</code> between them: Repeat Item's <b>Start Date</b> and <b>End Date</b>, then Health Samples' <b>Start Date</b> and <b>Value</b>.</li>
+        <li>Add <b>Transform Text with JavaScript</b> (from Actions). Give it the <b>Text</b> with the <code>#</code> signs, and replace its sample code with this.<br><button type="button" class="btn" data-hrjs>Copy script</button></li>
+        <li>In the <b>Text</b> that starts with the workout type, put <b>Transformed Text</b> after the last <code>;</code> in place of any heart rate that's there.</li>
+        <li>Run it. Workouts already in your log get their heart rate filled in.</li></ol></details>`;
 const HOWTO = any => `<details class="how"${any ? "" : " open"}><summary>Set up the Fitbit import</summary>
       <h3>Once: turn on syncing</h3><ol><li>Open <b>Google Health</b>. Go to <b>Connections › Apps and services › Apple Health</b> and turn it on.</li><li>Open Apple's <b>Health</b> app and check that a recent Fitbit workout shows up there.</li></ol>
       <h3>Once: make the Shortcut</h3><ol><li>Install <b>Actions</b> by Sindre Sorhus from the App Store. It lets Shortcuts read workouts.</li>
@@ -1815,6 +1828,7 @@ document.addEventListener("click", ev => {
   }
   if (view.name === "cardio") {
     if (t.dataset.ed) { openLog({ mode: "edit", id: t.dataset.ed }); return; }
+    if (t.dataset.hrjs !== undefined) { copyText(HRJS, "Script copied"); return; }
     if (t.dataset.hk) { const y = scrollY; view.hk = t.dataset.hk; render(); scrollTo(0, y); document.querySelector(`[data-hk][aria-pressed=true]`)?.focus({ preventScroll: true }); return; }
     if (t.dataset.cw) { document.querySelectorAll("[data-cw]").forEach(b => b.setAttribute("aria-pressed", b === t)); $("cpv").textContent = t.dataset.cw; return; }
     if (t.dataset.cg) { st.cg = Math.max(10, Math.min(1000, st.cg + +t.dataset.cg)); save(); render(); return; }
