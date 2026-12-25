@@ -272,7 +272,8 @@ def main():
         json.dump({"body": body}, f)
         f.flush()
         gh("-X", "PATCH", f"{REPO}/{REVIEW}", "--input", f.name)
-    if issue(REVIEW).replace("\r\n", "\n").strip() != body.strip():
+    # GitHub access from a Claude session can add a footer below the review. The app skips it.
+    if not issue(REVIEW).replace("\r\n", "\n").startswith(body.strip()):
         sys.exit("SAVED, but reading it back gave something different. Look at the Weekly review entry.")
     print(f"Saved. The app shows it for the week of {week}.")
 
