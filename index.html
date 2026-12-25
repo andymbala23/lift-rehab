@@ -237,6 +237,12 @@ main{padding-block:24px 48px;display:flex;flex-direction:column;gap:34px}
 .hist li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:2px solid #333}
 .hist li span:last-child{text-align:end}
 
+/* Coach */
+.co{border-left:6px solid var(--acc);padding:2px 0 2px 14px;display:flex;flex-direction:column;gap:10px}
+.co ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.co li{font-size:16px;line-height:1.45;font-weight:500}
+.co li.w{color:#0a0a0a;background:#ffd66b;padding:9px 12px;font-weight:600}
+
 /* Cardio */
 .cz{position:relative;overflow:hidden;background:var(--acc);color:#0a0a0a;padding:14px 16px 16px}
 .cz .gl{position:absolute;right:-14px;top:-16px;width:136px;height:136px;fill:#0a0a0a}
@@ -1350,7 +1356,7 @@ function renderCardio() {
   const wk = Array.from({ length: 8 }, (_, i) => { const ds = weekDays(i - 7); return { d: ds[0], n: cardioMin(ds) }; });
   const step = [30, 60, 100, 200, 300, 500, 1000, 2000].find(v => v * 1.02 >= Math.max(st.cg, ...wk.map(w => w.n))) || Math.max(...wk.map(w => w.n)), pc = v => v / (step * 1.12) * 100;
   const es = st.h.filter(x => x.s === "cardio").sort((a, b) => (a.at || a.d) < (b.at || b.d) ? 1 : -1), any = es.length;
-  $("body").innerHTML = cardioCard(true) + (auto.key && auto.err ? `<p class="warn">${esc(auto.err)}.</p>` : "")
+  $("body").innerHTML = cardioCard(true) + (auto.key && auto.err ? `<p class="warn">${esc(auto.err)}.</p>` : "") + coachCard(newest(x => x.s === "cardio"))
     + (any ? `<section><div class="sh"><h2>Last 8 weeks</h2><span>Minutes per week</span></div>
       <div class="cw" role="group" aria-label="Cardio minutes per week">${wk.map((w, i) => `<button type="button" data-cw="${esc(`Week of ${short(w.d)}: ${w.n} min`)}" aria-pressed="false" aria-label="${esc(`Week of ${short(w.d)}: ${w.n} minutes`)}"><i style="height:${pc(w.n)}%"></i>${i === 7 && w.n ? `<b style="bottom:calc(${pc(w.n)}% + 2px)">${w.n}</b>` : ""}</button>`).join("")}<span class="gl2" style="bottom:${pc(st.cg)}%"><span>Goal ${st.cg}</span></span></div>
       <div class="cx" aria-hidden="true">${wk.map((w, i) => `<span>${i === 7 ? "Now" : i % 2 ? esc(short(w.d)) : ""}</span>`).join("")}</div><p id="cpv" aria-live="polite">Tap a bar for its total</p></section>
@@ -1361,6 +1367,76 @@ function renderCardio() {
       <div class="setr"><span>Distance</span><span class="unit" role="group" aria-label="Distance units">${["mi", "km"].map(u => `<button type="button" data-du="${u}" aria-pressed="${st.du === u}">${u}</button>`).join("")}</span></div></section>
     <div>${auto.key ? "" : HOWTO(any)}${autoHow()}${auto.key || st.ci ? HRHOW() : ""}</div>`;
 }
+// ---- Coach ----
+// Compares a workout with your own earlier ones. Everything is worked out here on the device: it only states what the log shows,
+// waits for heart rate that is still syncing, never judges heart rate without pace when there is one, and sticks to the pain rule.
+const med = a => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+const tkey = x => x.at || (x.t0 && iso(new Date(x.t0)) === x.d ? `${x.d}T${String(new Date(x.t0).getHours()).padStart(2, "0")}:${String(new Date(x.t0).getMinutes()).padStart(2, "0")}` : x.d + "T12:00");
+const byTime = (a, b) => tkey(a) < tkey(b) ? 1 : tkey(a) > tkey(b) ? -1 : st.h.indexOf(b) - st.h.indexOf(a); // newest first
+const earlier = x => st.h.filter(y => y !== x && y.s === x.s && nameOf(y) === nameOf(x) && byTime(x, y) < 0).sort(byTime);
+const NOUN = { Run: "run", Walk: "walk", Bike: "ride", Hike: "hike", Swim: "swim", Row: "row", Stairs: "stair session" };
+const noun = x => SESS[x.s] ? SESS[x.s].name.toLowerCase() : NOUN[nameOf(x)] || `${nameOf(x).toLowerCase()} session`;
+const speed = x => /^(Run|Walk|Bike|Hike|Swim|Row|Elliptical|Stairs)$/.test(nameOf(x)) && x.dist > 0 && x.min >= 5 ? x.dist * KM[x.du || "km"] / x.min : 0;
+const hrOk = x => x.hr > 0 && !(x.ha && x.hn && x.min && x.hn < x.min);              // at least half the readings
+const syncing = x => (x.at || x.fw) && x.d >= daysAgo(1) && (x.hr ? x.ha && x.hn && x.min && x.hn < x.min * 1.8 : true); // a Fitbit sends two a minute, so this waits for about 90%
+function coachHr(x, lift) {
+  if (syncing(x)) return x.hr ? "Only part of your heart rate has arrived, so I'm not comparing it yet. Open Google Health so your Fitbit can finish syncing." : "Heart rate hasn't arrived yet. Open Google Health so your Fitbit can sync.";
+  if (!(x.hr > 0)) return lift && auto.key && x.d >= daysAgo(1) ? "No heart rate for this one yet. If you started a Weights workout on your Fitbit, open Google Health so it syncs." : "";
+  if (!hrOk(x)) return "Your Fitbit only caught part of this one, so I left its heart rate out of the comparison.";
+  let ps = earlier(x).filter(hrOk).filter(y => parse(x.d) - parse(y.d) < 90 * 864e5); const sx = lift ? 0 : speed(x);
+  if (sx && ps.some(speed)) ps = ps.filter(speed); ps = ps.slice(0, 5);
+  const n = ps.length, N = noun(x), now = `Heart rate averaged ${+x.hr} bpm`;
+  if (!n) return `First ${N} with heart rate: ${+x.hr} bpm average${x.hx ? `, ${+x.hx} max` : ""}. The next one will have something to compare with.`;
+  const d = Math.round(x.hr - med(ps.map(y => y.hr))), same = Math.abs(d) <= 3, who = n === 1 ? `your last ${N}` : `your last ${n} ${N}s`;
+  const q = sx && speed(ps[0]) ? sx / med(ps.map(speed)) - 1 : null, pc = q == null || q < -0.6 || q > 1.5 ? null : Math.round(q * 100), fast = pc >= 5, slow = pc <= -5; // a bigger gap is a distance glitch
+  let t = `${now}, ${same ? "about the same as" : `${Math.abs(d)} ${d > 0 ? "higher" : "lower"} than`} ${who}`;
+  if (lift) t += ". Rests between sets move this number, so read it loosely.";
+  else if (pc == null) t += same ? "." : d > 0 ? ". It was a harder session." : ". It was an easier session.";
+  else if (same) t += fast ? `, and you went ${pc}% faster. That's a good sign for your fitness.` : slow ? `, though you went ${-pc}% slower.` : ", at a similar pace.";
+  else if (d > 0) t += fast ? `. You also went ${pc}% faster, so that fits.` : `, ${slow ? `even though you went ${-pc}% slower` : "at a similar pace"}. Tiredness, heat, hills or poor sleep can do that.`;
+  else t += slow ? `. You also went ${-pc}% slower, so it was an easier session.` : `, ${fast ? `and you went ${pc}% faster` : "at a similar pace"}. That's a good sign for your fitness.`;
+  return t + (n < 3 ? ` There ${n > 1 ? "are" : "is"} only ${n} earlier ${N}${n > 1 ? "s" : ""} to go on, so take it lightly.` : "");
+}
+function coach(x) { // [{ t: text, w: needs care }], most important first
+  const out = [], say = (t, w) => { if (t) out.push({ t, w: !!w }); }, prev = earlier(x), p0 = prev[0], N = noun(x), lift = ORDER.includes(x.s);
+  // Weights and reps, against the last time each exercise was done on this kind of day
+  const ups = [], heavier = [], downs = []; let cmp = 0;
+  (x.ex || []).forEach(e => {
+    if (!EX[e.id] || lift && !["Pull", "Push", "Legs"].includes(EX[e.id].cat)) return;
+    const o = prev.find(y => (y.ex || []).some(q => q.id === e.id)); if (!o) return;
+    const a = { sets: setsOf(e) }, b = { sets: setsOf(o.ex.find(q => q.id === e.id)) }, wa = top(a), wb = top(b), ra = reps(a), rb = reps(b), nm = EX[e.id].name;
+    if ((wa == null) !== (wb == null) || wa == null && (ra == null || rb == null)) return; cmp++;
+    if (wa > wb) { ups.push(`${nm} ${wb} → ${wa} ${st.u}`); heavier.push(nm); } else if (wa < wb) downs.push(`${nm} ${wb} → ${wa} ${st.u}`);
+    else if (ra != null && rb != null && ra > rb && a.sets.length === b.sets.length) ups.push(`${nm} +${ra - rb} rep${ra - rb === 1 ? "" : "s"}`);
+  });
+  const some = a => a.slice(0, 3).join(", ") + (a.length > 3 ? ` and ${a.length - 3} more` : "");
+  // Pain first, using the rule already in the app: up to 3 is fine if it's no worse the next morning
+  let hold = false; const who = { s: "Your shoulder", a: "Your ankle", sa: "Your shoulder and ankle" }[x.amj] || "You";
+  if (x.am === "worse") { hold = true; say(`${who} felt worse the next morning. Go lighter next time, and skip anything that pinches.`, 1); }
+  (byJoint(x) ? [["ps", "Shoulder pain"], ["pa", "Ankle pain"]] : [["pain", "Pain"]]).forEach(([k, L]) => {
+    const v = x[k], o = p0 && (byJoint(p0) || k === "pain") ? p0[k] : null; if (v == null) return;
+    const from = o == null ? "" : v > o ? `, up from ${o} last ${N}` : v < o ? `, down from ${o} last ${N}` : `, the same as last ${N}`;
+    if (v > 3) { hold = true; if (x.am !== "worse") say(`${L} was ${v}/10${from}. That's over your limit of 3, so go lighter next time and skip anything that pinches.`, 1); }
+    else if (v === 3 || o != null && v > o) { hold = true; if (x.am !== "worse") say(`${L} was ${v}/10${from}. ${v === 3 ? "That's right at your limit" : "That's within your limit"}, so keep the weights where they are until it settles.${x.am === "ok" ? "" : " Check how it feels the next morning."}`, 1); }
+    else if (o != null && v < o) say(`${L} was ${v}/10${from}.`);
+  });
+  if (hold && heavier.length) say(`You also went heavier on ${some(heavier)}. ${x.am === "ok" ? "Stay at that weight for now." : "If it's sore, go back to the old weight."}`, 1);
+  else if (ups.length) say(`Up from last time: ${some(ups)}.`);
+  if (downs.length) say(`Lighter than last time: ${some(downs)}.${hold ? " That's a sensible call with the pain." : ""}`);
+  if (cmp && !ups.length && !downs.length) say(!hold && x.done >= x.total && x.rpe != null && x.rpe <= 6 ? `Same weights as last time, with every set done and effort at ${x.rpe}/10. If the next morning feels fine, try an extra rep per set or the next weight up.` : "Same weights as last time.");
+  if (!p0 && SESS[x.s]) say(`First ${N} in your log. The next one will be compared with it.`);
+  if (x.s === "cardio" || lift) say(coachHr(x, lift));
+  if (x.s === "cardio" && prev.length >= 3) {
+    const km = y => (y.dist || 0) * KM[y.du || "km"];
+    if (km(x) > 0 && km(x) > Math.max(...prev.map(km))) say(`Your farthest ${N} in this log, ${dist(x)}.`);
+    else if (x.min > Math.max(...prev.map(y => y.min || 0))) say(`Your longest ${N} in this log, ${x.min} min.`);
+  }
+  return out;
+}
+const newest = f => st.h.filter(x => x.d <= today() && f(x)).sort(byTime)[0];
+const coachList = ls => `<ul>${ls.map(l => `<li${l.w ? ' class="w"' : ""}>${esc(l.t)}</li>`).join("")}</ul>`;
+const coachCard = x => { const ls = x ? coach(x) : []; return ls.length ? `<section class="co" data-c="${kind(x)}"><div class="sh"><h2>Coach</h2><span>${esc(nameOf(x))} · ${esc(day(x.d))}</span></div>${coachList(ls)}</section>` : ""; };
+
 // Average and max heart rate for one kind of cardio at a time, so like is compared with like.
 function heartCard(es) {
   const all = es.filter(x => x.hr > 0 || x.hx > 0); if (!all.length) return "";
@@ -1450,6 +1526,8 @@ function readCardio(text) {
     if (D1 && D1.n > 0) { const u = { km: "km", mi: "mi", mile: "mi", miles: "mi", m: "m", yd: "yd" }[D1.u] || (D1.n > 200 ? "m" : st.du); x.dist = +(D1.n * KM[u] / KM[u === "mi" ? "mi" : u === "km" ? "km" : st.du]).toFixed(2); x.du = u === "mi" || u === "km" ? u : st.du; if (!x.dist) { delete x.dist; delete x.du; } else if (!D1.u) x.guess = true; }
     if (K && K.n > 0) x.kcal = Math.round(K.u === "kj" ? K.n / 4.184 : K.u === "cal" && K.n > 20000 ? K.n / 1000 : K.n) || undefined;
     x.hr = bpm(f[5]); x.hx = bpm(f[6]); if (x.hr > x.hx) [x.hr, x.hx] = [x.hx, x.hr];
+    const nr = (f[7] || "").match(/^(\d+) of /); if (nr && x.hr) x.hn = +nr[1];
+    x.wts = /strength|weight|core train/i.test(raw); x.gen = /^(other|workout|mixed cardio|cross training)$/i.test(raw);
     x.lift = /strength|weight|core|yoga|pilates|stretch|flexib|cooldown|mind|breath/i.test(raw);
     if (seen.has(x.at + name)) continue; seen.add(x.at + name); out.push(x);
   }
@@ -1457,11 +1535,11 @@ function readCardio(text) {
 }
 const ckey = x => x.at + " " + (x.orig || x.name);
 function openImport(text, all) {
-  const got = readCardio(text), have = new Set(st.h.filter(x => x.at).map(ckey)), skip = new Set(st.cx);
+  const got = readCardio(text), ln = attachLift(got), have = new Set(st.h.filter(x => x.at || x.fw).map(x => x.fw || ckey(x))), skip = new Set(st.cx);
   const fresh = got.filter(x => !have.has(ckey(x))), rows = fresh.filter(x => all || !skip.has(ckey(x))), hid = fresh.length - rows.length;
   rows.forEach(x => { x.dup = looksAdded(x); });
   D = { mode: "import", rows, text };
-  const hn = addHr(got); if (hn && !$("dlg").open) render();
+  const hn = addHr(got) + ln; if ((hn || attachLift.ch) && !$("dlg").open) render();
   const line = x => `<label class="im"><input type="checkbox"${x.lift || x.dup ? "" : " checked"}><span><b>${esc(x.name)}${x.min ? ` · ${x.min} min` : ""}</b><small>${esc([`${day(x.d)}, ${new Date(x.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`, ...cardioTxt(x)].join(" · "))}</small>${x.dup ? "<small>Looks like one you added by hand</small>" : x.lift ? "<small>Not cardio, so it's left out unless you tick it</small>" : x.guess ? `<small>Distance came without a unit. Read as ${x.du}</small>` : ""}</span></label>`;
   $("dlg").innerHTML = `<form method="dialog" class="dl" data-c="cardio"><h2 id="dlh">Import cardio</h2>
     ${rows.length ? `<p class="dm">${rows.length} new${got.length - fresh.length ? ` · ${got.length - fresh.length} already in your log` : ""}${hn ? `. ${hrMsg(hn)}` : ""}</p><div>${rows.map(line).join("")}</div>`
@@ -1470,7 +1548,7 @@ function openImport(text, all) {
     <div class="dla">${hid ? `<button type="button" class="btn" data-dl="hid">Show ${hid} left out</button>` : ""}<span style="flex:1"></span><button type="button" class="btn" data-dl="cancel">${got.length && !rows.length ? "Close" : "Cancel"}</button>${rows.length ? `<button type="button" class="btn go" data-dl="take">Save ticked</button>` : got.length ? "" : `<button type="button" class="btn go" data-dl="chk">Check</button>`}</div></form>`;
   if (!$("dlg").open) $("dlg").showModal();
 }
-const addCardio = x => st.h.push({ id: uid(), s: "cardio", name: x.name, orig: x.name, d: x.d, at: x.at, min: x.min, dist: x.dist, du: x.du, kcal: x.kcal, hr: x.hr, hx: x.hx, ha: x.hr || x.hx ? 1 : undefined, pain: null, rpe: null, note: "" });
+const addCardio = x => st.h.push({ id: uid(), s: "cardio", name: x.name, orig: x.name, d: x.d, at: x.at, min: x.min, dist: x.dist, du: x.du, kcal: x.kcal, hr: x.hr, hx: x.hx, hn: x.hn, ha: x.hr || x.hx ? 1 : undefined, pain: null, rpe: null, note: "" });
 // Fills in heart rate on workouts already in the log. ha marks numbers that came from the Fitbit: those can be
 // refreshed (the watch may still have been syncing), while anything typed by hand is left alone.
 function addHr(got) {
@@ -1478,11 +1556,28 @@ function addHr(got) {
   st.h.forEach(e => {
     const x = e.s === "cardio" && e.at && by.get(ckey(e)); if (!x || !(x.hr || x.hx)) return;
     const none = !e.hr && !e.hx;
-    if (none || e.ha) { const hr = x.hr || e.hr, hx = x.hx || e.hx; if (hr !== e.hr || hx !== e.hx) { if (none || !e.hx && hx || !e.hr && hr) n++; e.hr = hr; e.hx = hx; ch = true; } e.ha = 1; }
+    if (none || e.ha) { const hr = x.hr || e.hr, hx = x.hx || e.hx; if (hr !== e.hr || hx !== e.hx) { if (none || !e.hx && hx || !e.hr && hr) n++; e.hr = hr; e.hx = hx; ch = true; } if (x.hn && x.hn !== e.hn) { e.hn = x.hn; ch = true; } e.ha = 1; }
     else if (!e.hx && x.hx >= e.hr) { e.hx = x.hx; n++; ch = true; }
   });
   if (ch) save(); return n;
 }
+// A Weights workout from the Fitbit belongs to the lifting day it overlaps: its heart rate goes there instead of becoming a second entry.
+// Without saved times (logged by hand), it has to be the only lifting day on that date.
+function attachLift(got) {
+  let n = 0, ch = false; const cand = got.filter(x => (x.wts || x.gen) && x.min);
+  const over = (e, x) => { const a = +new Date(x.at), b = a + x.min * 6e4; return Math.max(0, Math.min(b + 6e4, e.t1) - Math.max(a, e.t0)) / 6e4; };
+  const put = (e, x) => { ["hr", "hx", "hn", "kcal"].forEach(k => { if (x[k] && e[k] !== x[k]) { e[k] = x[k]; ch = true; } }); if (x.hr || x.hx) e.ha = 1; };
+  st.h.forEach(e => {
+    if (!ORDER.includes(e.s)) return;
+    if (e.fw) { const x = cand.find(q => ckey(q) === e.fw); if (x) { const had = e.hr; put(e, x); if (!had && e.hr) n++; } return; }
+    const used = new Set(st.h.map(y => y.fw || (y.at ? ckey(y) : "")).filter(Boolean)), free = cand.filter(x => !used.has(ckey(x)));
+    const x = e.t0 && e.t1 ? free.map(q => [over(e, q), q]).filter(([m, q]) => m >= (q.gen ? q.min / 2 : 1)).sort((a, b) => b[0] - a[0])[0]?.[1]
+      : st.h.filter(y => ORDER.includes(y.s) && y.d === e.d).length === 1 ? free.filter(q => q.wts && q.d === e.d).sort((a, b) => b.min - a.min)[0] : null;
+    if (x) { e.fw = ckey(x); ch = true; put(e, x); if (e.hr) n++; }
+  });
+  attachLift.ch = ch; if (ch) save(); return n;
+}
+const lifting = x => x.gen && ORDER.some(k => st.t[k] && Date.now() - st.t[k] < 144e5 && st.t[k] < +new Date(x.at) + (x.min || 0) * 6e4); // still in a session: wait and see whose it is
 const hrMsg = n => `Heart rate added to ${n} workout${n === 1 ? "" : "s"}`;
 const looksAdded = x => st.h.some(y => y.s === "cardio" && !y.at && y.d === x.d && y.name === x.name && Math.abs((y.min || 0) - (x.min || 0)) <= 10);
 
@@ -1499,12 +1594,12 @@ function autoSync(force) {
   auto.busy = true;
   readBox(auto.key).then(j => {
     auto.err = ""; auto.at = Date.now(); auto.body = String(j.body || ""); auto.sent = j.updated_at || "";
-    const have = new Set(st.h.filter(x => x.at).map(ckey)), skip = new Set(st.cx), before = cardioMin(weekDays(0)), got = readCardio(auto.body);
-    const add = got.filter(x => !x.lift && !have.has(ckey(x)) && !skip.has(ckey(x)) && !looksAdded(x));
-    auto.got = got.length; const hn = addHr(got); add.forEach(addCardio);
+    const got = readCardio(auto.body), ln = attachLift(got), have = new Set(st.h.filter(x => x.at || x.fw).map(x => x.fw || ckey(x))), skip = new Set(st.cx), before = cardioMin(weekDays(0));
+    const add = got.filter(x => !x.lift && !lifting(x) && !have.has(ckey(x)) && !skip.has(ckey(x)) && !looksAdded(x));
+    auto.got = got.length; const hn = addHr(got) + ln; add.forEach(addCardio);
     if (add.length) { keep(); save(); }
     const calm = !window.liftBusy();
-    if (calm && (view.name === "cardio" || add.length || hn)) { const y = scrollY; render(); scrollTo(0, y); }
+    if (calm && (view.name === "cardio" || add.length || hn || attachLift.ch)) { const y = scrollY; render(); scrollTo(0, y); }
     if (add.length && !(calm && goalHit(before, cardioMin(weekDays(0))))) toast(`${add.length} workout${add.length === 1 ? "" : "s"} added from your Fitbit`);
     else if (hn && !add.length) toast(hrMsg(hn));
     else if (force && !add.length) toast(got.length ? "Nothing new" : "No workouts have arrived yet");
@@ -1574,7 +1669,7 @@ function renderHome() {
   const amx = st.h.filter(x => x.d < today() && x.d >= daysAgo(2) && !x.am && x.s !== "cardio").sort((a, b) => a.d < b.d ? 1 : -1)[0];
   const amCard = amx ? `<section class="am" aria-label="Morning check"><b>Morning check: ${esc(nameOf(amx))}, ${esc(day(amx.d))}</b><p>Compared with before that session, how do the shoulder and ankle feel this morning?</p>
     <div class="row"><button type="button" class="btn go" data-am="ok" data-id="${amx.id}">No worse</button>${[["s", "Shoulder worse"], ["a", "Ankle worse"], ["sa", "Both worse"]].map(([j, l]) => `<button type="button" class="btn" data-am="worse" data-j="${j}" data-id="${amx.id}">${l}</button>`).join("")}<button type="button" class="btn" data-am="skip" data-id="${amx.id}">Skip</button></div></section>` : "";
-  $("body").innerHTML = amCard + strip + cardioCard(false) + `<p class="rule"><b>Pain rule.</b> Up to 3/10 during an exercise is fine if the joint feels no worse the next morning. Sharp or pinching pain means lighten the load or skip it today.</p>` + calendar();
+  $("body").innerHTML = amCard + strip + coachCard(newest(x => x.d >= daysAgo(2))) + cardioCard(false) + `<p class="rule"><b>Pain rule.</b> Up to 3/10 during an exercise is fine if the joint feels no worse the next morning. Sharp or pinching pain means lighten the load or skip it today.</p>` + calendar();
 }
 
 const KIND = id => Object.values(ALT).some(a => a.id === id) ? "cable" : "dumbbells";
@@ -1587,7 +1682,7 @@ function renderSession(k) {
     <h1 class="xn">${esc(e.name)}</h1>
     <p class="tgt"><i></i>${esc(e.target)}</p>
     <div class="drow"><p class="dose">${esc(it.dose)}</p>${ALT[it.base] ? `<button class="swp" type="button" data-swap><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Swap to ${it.id === it.base ? "cable" : "dumbbells"}</button>` : ""}</div>
-    <p class="cue">${esc(e.cue)}</p>${noteFor(it) ? `<p class="note">${esc(noteFor(it))}</p>` : ""}
+    <p class="cue">${esc(e.cue)}</p>${auto.key && ORDER.includes(k) && !d && !cur ? `<p class="note">Wearing your Fitbit? Start a <b>Weights</b> workout on it now, and your heart rate shows up with this session.</p>` : ""}${noteFor(it) ? `<p class="note">${esc(noteFor(it))}</p>` : ""}
     ${(() => { const hh = hist(it.id), l = hh[hh.length - 1]; return l ? `<p class="last">Last time, ${esc(short(l.d))}: ${esc(sumTxt(l))} · <a class="lnk" href="#library" data-prog="${it.id}">Progress ›</a></p>` : ""; })()}
     ${(() => { const pv = st.h.filter(x => x.s === k).sort((a, b) => a.d < b.d ? -1 : 1).pop(); return pv && pv.am === "worse" ? `<p class="warn">Your last ${esc(S.name.toLowerCase())} left ${pv.amj ? `your ${worseTxt(pv).replace(" worse", "")}` : "you"} feeling worse the next morning. Go lighter today.</p>` : ""; })()}
     <div class="sets">${Array.from({ length: it.sets }, (_, i) => `<button type="button" class="set" data-set="${i}" aria-pressed="${!!c[i]}" aria-label="Set ${i + 1}${c[i] && c[i].v.r ? `, ${c[i].v.r} reps` : ""}${c[i] && c[i].id !== it.id ? `, ${KIND(c[i].id)}` : ""}">${c[i] && c[i].v.r ? c[i].v.r : i + 1}</button>`).join("")}</div>${other ? `<p class="last">${other} set${other === 1 ? "" : "s"} done with ${KIND(it.id === it.base ? ALT[it.base].id : it.base)}. Saved separately.</p>` : ""}
@@ -1639,7 +1734,7 @@ function renderLibrary() {
 
 // One saved session, with its exercises to open. dated: for lists that aren't split by day.
 function entry(x, dated) {
-  const meta = [dated ? esc(day(x.d)) : "", x.total ? `${x.done} of ${x.total} sets` : "", x.min ? `${x.min} min` : "", ...(x.s === "cardio" ? cardioTxt(x) : []), ...painTxt(x), x.rpe != null ? `Effort ${x.rpe}/10` : "", x.am === "ok" ? "Next morning: no worse" : x.am === "worse" ? `Next morning: ${worseTxt(x)}` : ""].filter(Boolean).join(" · ");
+  const meta = [dated ? esc(day(x.d)) : "", x.total ? `${x.done} of ${x.total} sets` : "", x.min ? `${x.min} min` : "", ...(x.s === "cardio" || x.fw ? cardioTxt(x) : []), ...painTxt(x), x.rpe != null ? `Effort ${x.rpe}/10` : "", x.am === "ok" ? "Next morning: no worse" : x.am === "worse" ? `Next morning: ${worseTxt(x)}` : ""].filter(Boolean).join(" · ");
   return `<button type="button" class="ent" data-ed="${x.id}"><i class="dot k-${kind(x)}"></i><span><b>${esc(nameOf(x))}</b>${meta ? `<small>${meta}</small>` : ""}${x.note ? `<small class="nt">${esc(x.note)}</small>` : ""}</span><span class="ed">Edit</span></button>`
       + (x.ex && x.ex.length ? `<details><summary>${x.ex.length} exercise${x.ex.length === 1 ? "" : "s"}</summary><ul>${x.ex.map(e => `<li>${esc(EX[e.id] ? EX[e.id].name : e.id)} · ${e.n}/${e.of} · ${esc(sumTxt({ sets: setsOf(e) }))}</li>`).join("")}</ul></details>` : "");
 }
@@ -1658,7 +1753,7 @@ function renderRehab() {
   const cnt = rehabN(), dl = 7 - wk.indexOf(today());
   const gr = k => { const c = cnt[k], g = st.rg[k], N = SHORT[k]; return `<div class="rp" data-c="${k}"><div class="gh"><h3>${N}</h3><span class="gs"><button type="button" class="ib" data-rg="-1" data-k="${k}" aria-label="Lower the ${N.toLowerCase()} goal"${g ? "" : " disabled"}>−</button><button type="button" class="ib" data-rg="1" data-k="${k}" aria-label="Raise the ${N.toLowerCase()} goal"${g < 14 ? "" : " disabled"}>+</button></span></div>
       <p><b>${g ? `${c} of ${g}` : c}</b> session${(g || c) === 1 ? "" : "s"}</p>${g ? `<span class="pb" aria-hidden="true">${Array.from({ length: g }, (_, i) => `<i${i < c ? ' class="f1"' : ""}></i>`).join("")}</span>` : ""}<small>${!g ? "No goal set. Tap + to set one." : c >= g ? '<span class="ok">Goal met this week</span>' : `${g - c} to go, ${dl === 1 ? "last day of the week" : `${dl} days left, counting today`}`}</small></div>`; };
-  $("body").innerHTML = `<section class="days"><div class="sh"><h2>Weekly goal</h2><span>Sunday to Saturday</span></div>${REHAB.map(gr).join("")}
+  $("body").innerHTML = coachCard(es[0] && newest(isRehab)) + `<section class="days"><div class="sh"><h2>Weekly goal</h2><span>Sunday to Saturday</span></div>${REHAB.map(gr).join("")}
       <p class="rd">Only shoulder and ankle rehab sessions count here, not the warm-ups in your lifting days. Use − and + to match what your physio gave you.</p>
       <div class="tiles two"><div class="tile"><b>${ws.min}</b><small>Minutes this week</small></div><div class="tile"><b>${ws.pain}</b><small>Average pain this week</small></div></div></section>
     <section class="days"><div class="sh"><h2>Rehab progress</h2></div>${rehabProgress()}</section>
@@ -1671,7 +1766,7 @@ function renderLog() {
   const off = view.wk || 0, days = weekDays(off), td = today(), es = st.h.filter(x => days.includes(x.d) && !isRehab(x)), rs = st.h.filter(x => days.includes(x.d) && isRehab(x)), ws = weekStats(es);
   bar("Log", true, ""); segs(null); paint(upNext());
   const title = off === 0 ? "This week" : off === -1 ? "Last week" : `Week of ${short(days[0])}`;
-  $("body").innerHTML = `<section class="days">
+  $("body").innerHTML = (off === 0 ? coachCard(newest(x => !isRehab(x) && x.d >= daysAgo(6))) : "") + `<section class="days">
     <div class="wnav"><button type="button" class="ib" data-wk="-1" aria-label="Previous week">‹</button><h2>${title}</h2>${off < 0 ? `<button type="button" class="add" data-wk="0">This week</button>` : ""}<button type="button" class="ib" data-wk="1" aria-label="Next week"${off >= 0 ? " disabled" : ""}>›</button><span class="rng">Sun ${esc(short(days[0]))} – Sat ${esc(short(days[6]))}</span></div>
     ${(() => { const l = left(days), all = stars().length, sk = streak();
       return `<div class="goal${l.length ? "" : " won"}"><span class="star big" aria-hidden="true">${l.length ? "☆" : "★"}</span><span><b>${l.length ? off === 0 ? `${l.map(k => SESS[k].name).join(", ")} left for this week's star` : "No star this week" : "Week complete. Star earned"}</b><small>${all} star${all === 1 ? "" : "s"} total${sk > 1 ? ` · ${sk}-week streak` : ""} · Log pull, push and leg day between Sunday and Saturday</small></span></div>`; })()}
@@ -1707,6 +1802,7 @@ function openLog(o) {
   const scale = (k, a, b) => `<div class="sc" data-k="${k}" role="group" style="grid-template-columns:repeat(${b - a + 1},1fr)">${Array.from({ length: b - a + 1 }, (_, i) => `<button type="button" data-v="${a + i}" aria-pressed="${D[k] === a + i}">${a + i}</button>`).join("")}</div>`;
   $("dlg").innerHTML = `<form method="dialog" class="dl">
     <h2 id="dlh">${fin ? "Log this session" : e ? "Edit log entry" : "Log a workout"}</h2>
+    ${e && coach(e).length ? `<div class="co" data-c="${kind(e)}">${coachList(coach(e))}</div>` : ""}
     ${fin ? `<p class="dm">${esc(sum)}</p>` : `<label class="fl">Workout <select id="ds">${Object.keys(SESS).map(k => `<option value="${k}"${k === s ? " selected" : ""}>${SESS[k].name}</option>`).join("")}<option value="cardio"${s === "cardio" ? " selected" : ""}>Cardio</option><option value="other"${s === "other" ? " selected" : ""}>Other workout</option></select></label>
       <label class="fl" data-only="cardio"${s === "cardio" ? "" : " hidden"}>Type <select id="dct">${[...new Set([...CTYPE, e && e.s === "cardio" && e.name || "Run"]), "Other cardio"].map(c => `<option${e && e.name === c ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
       <label class="fl" id="dnw"${s === "other" ? "" : " hidden"}>Name <input id="dn" placeholder="Run, bike, swim…" value="${esc(e && e.name || "")}"></label>
@@ -1730,12 +1826,12 @@ function dlgClick(t) {
   if (a === "chk") { openImport($("cpt").value); return; }
   if (a === "hid") { openImport(D.text, true); return; }
   if (a === "cancel") { $("dlg").close(); return; }
-  if (a === "del") { if (!confirm("Delete this log entry?")) return; const gone = st.h.find(x => x.id === D.id); if (gone && gone.at) st.cx = [...st.cx, ckey(gone)].slice(-300); st.h = st.h.filter(x => x.id !== D.id); save(); $("dlg").close(); toast("Entry deleted"); render(); return; }
+  if (a === "del") { if (!confirm("Delete this log entry?")) return; const gone = st.h.find(x => x.id === D.id); if (gone && (gone.at || gone.fw)) st.cx = [...st.cx, gone.fw || ckey(gone)].slice(-300); st.h = st.h.filter(x => x.id !== D.id); save(); $("dlg").close(); toast("Entry deleted"); render(); return; }
   const d = $("dd").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { $("dd").focus(); return; }
   const note = $("dt").value.trim(), rated = [D.ps, D.pa].filter(v => v != null), base = { d, ps: D.ps, pa: D.pa, pain: rated.length ? Math.max(...rated) : D.old ?? null, rpe: D.rpe, note };
   if (D.mode === "finish") {
     const k = D.s, [dn, tt] = totals(k), rw = rehabN();
-    st.h.push(Object.assign({ id: uid(), s: k, done: dn, total: tt, min: D.min, ex: ITEMS[k].flatMap(it => idsOf(it).map(id => { const v = ticks(k, id).filter(Boolean); return { id, n: v.length, of: it.sets, sets: v.map(q => recOf(q, id)) }; })).filter(e => e.n) }, base));
+    st.h.push(Object.assign({ id: uid(), s: k, done: dn, total: tt, min: D.min, ...(D.min ? { t0: st.t[k], t1: st.t[k] + D.min * 6e4 } : {}), ex: ITEMS[k].flatMap(it => idsOf(it).map(id => { const v = ticks(k, id).filter(Boolean); return { id, n: v.length, of: it.sets, sets: v.map(q => recOf(q, id)) }; })).filter(e => e.n) }, base));
     keep();
     st.c[k] = {}; st.cur[k] = 0; delete st.t[k]; save(); stopRest("Tap a set when you finish it"); $("dlg").close(); const rh = rehabHit(rw); splash(k, rh && `${SHORT[k]} goal hit`);
     const wk = weekDays(0);
@@ -1746,7 +1842,8 @@ function dlgClick(t) {
   if (s === "cardio") { const pos = v => v > 0 ? v : undefined; extra.name = $("dct").value; extra.dist = pos(num($("ddi").value)); extra.du = extra.dist ? st.du : undefined; extra.kcal = pos(Math.round(num($("dkc").value))); extra.hr = pos(Math.round(num($("dhr").value))); extra.hx = pos(Math.round(num($("dhx").value)));
     if (extra.hr > extra.hx) { toast("Max heart rate can't be lower than the average"); $("dhx").focus(); return; }
     const e = D.id && st.h.find(x => x.id === D.id); extra.ha = e && e.ha && e.hr === extra.hr && e.hx === extra.hx ? 1 : undefined; }
-  else Object.assign(extra, { dist: undefined, du: undefined, kcal: undefined, hr: undefined, hx: undefined, ha: undefined });
+  else if (D.id && ORDER.includes(s) && st.h.find(x => x.id === D.id && x.s === s && x.d === d)) {} // same lifting day: its heart rate stays
+  else Object.assign(extra, { fw: undefined, hn: undefined, t0: undefined, t1: undefined, dist: undefined, du: undefined, kcal: undefined, hr: undefined, hx: undefined, ha: undefined });
   if (D.id) Object.assign(st.h.find(x => x.id === D.id), base, extra);
   else { st.h.push(Object.assign({ id: uid() }, base, extra)); keep(); }
   save(); $("dlg").close(); render(); const rh = rehabHit(rw); if (rh) splash(rh, `${SHORT[rh]} goal hit`); if (!goalHit(was, cardioMin(weekDays(0)))) toast(rh ? `${SHORT[rh]} goal met this week` : D.id ? "Entry updated" : REHAB.includes(s) ? "Rehab logged" + (view.name === "rehab" ? "" : ". It's in the Rehab tab") : "Workout logged" + (view.name === "rehab" ? ". It's in the Log tab" : ""));
@@ -1914,7 +2011,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=25"></script>
+<script type="module" src="fig3d.js?v=26"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
