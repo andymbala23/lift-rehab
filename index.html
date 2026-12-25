@@ -261,6 +261,15 @@ main{padding-block:24px 48px;display:flex;flex-direction:column;gap:34px}
 .cw .gl2{position:absolute;left:0;right:0;border-top:1.5px dashed var(--mute);pointer-events:none}
 .cw .gl2 span{position:absolute;left:0;bottom:2px;font-size:13px;font-weight:700;color:var(--mute);background:var(--bg);padding-right:5px}
 .cx{display:grid;grid-template-columns:repeat(8,1fr);font-size:13px;font-weight:600;color:var(--mute);text-align:center;margin-top:5px}
+.hr{display:flex;flex-direction:column;gap:12px}
+.hr svg{width:100%;height:auto;display:block;overflow:visible}
+.hr text{font-size:13px;font-weight:600;fill:var(--mute)}.hr text.e{font-size:14px;font-weight:800;fill:var(--ink)}
+.hr line.g{stroke:var(--line)}.hr line.c{stroke:none}
+.hr polyline{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.hr polyline.a{stroke:var(--acc)}.hr polyline.m{stroke:var(--mute)}
+.hr circle{stroke:var(--bg);stroke-width:2}.hr circle.a{fill:var(--acc)}.hr circle.m{fill:var(--bg);stroke:var(--mute)}
+.hp{cursor:pointer;outline:none}.hp[aria-pressed=true] line.c{stroke:var(--mute)}.hp:focus-visible line.c{stroke:var(--ink);stroke-width:2.5}
+.hk{display:flex;gap:18px;font-size:15px;font-weight:700}.hk span{display:flex;align-items:center;gap:7px}.hk i{width:12px;height:12px;border-radius:50%;box-sizing:border-box}.hk i.a{background:var(--acc)}.hk i.m{border:2px solid var(--mute)}
+#hpv{font-weight:700;min-height:1.5em;font-variant-numeric:tabular-nums}
 #cpv{font-weight:700;min-height:1.5em;margin-top:8px}
 .how summary{font-weight:800;font-size:18px;padding:12px 0;cursor:pointer;border-top:4px solid var(--ink)}
 .how ol{margin:0;padding-left:24px;display:flex;flex-direction:column;gap:12px}
@@ -1155,7 +1164,7 @@ const CTYPE = ["Run", "Walk", "Bike", "Hike", "Swim", "Row", "Elliptical", "Stai
 const cardioMin = ds => st.h.reduce((a, x) => a + (x.s === "cardio" && ds.includes(x.d) ? x.min || 0 : 0), 0);
 const KM = { km: 1, mi: 1.609344, m: 0.001, yd: 0.0009144 };
 const dist = x => x.dist ? `${+(x.dist * KM[x.du || "km"] / KM[st.du]).toFixed(2)} ${st.du}` : "";
-const cardioTxt = x => [dist(x), x.kcal ? `${x.kcal} kcal` : "", x.hr ? `${x.hr} bpm average` : ""].filter(Boolean);
+const cardioTxt = x => [dist(x), x.kcal ? `${x.kcal} kcal` : "", x.hr ? `${x.hr} bpm average${x.hx ? `, ${x.hx} max` : ""}` : x.hx ? `${x.hx} bpm max` : ""].filter(Boolean);
 // Weekly rehab goal: shoulder and ankle sessions, Sunday to Saturday. 0 means no goal for that joint.
 const rehabN = () => { const wk = weekDays(0); return Object.fromEntries(REHAB.map(k => [k, st.h.filter(x => x.s === k && wk.includes(x.d)).length])); };
 const rehabHit = was => { const n = rehabN(); return REHAB.find(k => st.rg[k] && was[k] < st.rg[k] && n[k] >= st.rg[k]); };
@@ -1345,12 +1354,58 @@ function renderCardio() {
     + (any ? `<section><div class="sh"><h2>Last 8 weeks</h2><span>Minutes per week</span></div>
       <div class="cw" role="group" aria-label="Cardio minutes per week">${wk.map((w, i) => `<button type="button" data-cw="${esc(`Week of ${short(w.d)}: ${w.n} min`)}" aria-pressed="false" aria-label="${esc(`Week of ${short(w.d)}: ${w.n} minutes`)}"><i style="height:${pc(w.n)}%"></i>${i === 7 && w.n ? `<b style="bottom:calc(${pc(w.n)}% + 2px)">${w.n}</b>` : ""}</button>`).join("")}<span class="gl2" style="bottom:${pc(st.cg)}%"><span>Goal ${st.cg}</span></span></div>
       <div class="cx" aria-hidden="true">${wk.map((w, i) => `<span>${i === 7 ? "Now" : i % 2 ? esc(short(w.d)) : ""}</span>`).join("")}</div><p id="cpv" aria-live="polite">Tap a bar for its total</p></section>
+      ${heartCard(es)}
       <section class="days"><div class="sh"><h2>Sessions</h2><span>${any} logged</span></div>${es.slice(0, view.all ? 500 : 12).map(x => `<button type="button" class="ent" data-ed="${x.id}"><i class="dot k-cardio"></i><span><b>${esc(nameOf(x))}${x.min ? ` · ${x.min} min` : ""}</b><small>${esc([day(x.d), ...cardioTxt(x)].join(" · "))}</small>${x.note ? `<small class="nt">${esc(x.note)}</small>` : ""}</span><span class="ed">Edit</span></button>`).join("")}${any > 12 && !view.all ? `<button type="button" class="btn" data-call>Show all ${any}</button>` : ""}</section>`
       : `<p class="rule">No cardio logged yet. Import it from your Fitbit with the setup below, or tap <b>+ Add</b> to log it by hand.</p>`)
     + `<section class="days"><div class="sh"><h2>Goal and units</h2></div><div class="setr"><button type="button" class="ib" data-cg="-10" aria-label="Lower the goal">−</button><b>${st.cg} min a week</b><button type="button" class="ib" data-cg="10" aria-label="Raise the goal">+</button></div>
       <div class="setr"><span>Distance</span><span class="unit" role="group" aria-label="Distance units">${["mi", "km"].map(u => `<button type="button" data-du="${u}" aria-pressed="${st.du === u}">${u}</button>`).join("")}</span></div></section>
-    <div>${auto.key ? "" : HOWTO(any)}${autoHow()}</div>`;
+    <div>${auto.key ? "" : HOWTO(any)}${autoHow()}${auto.key || st.ci ? HRHOW() : ""}</div>`;
 }
+// Average and max heart rate for one kind of cardio at a time, so like is compared with like.
+function heartCard(es) {
+  const all = es.filter(x => x.hr > 0 || x.hx > 0); if (!all.length) return "";
+  const by = {}; all.forEach(x => { by[nameOf(x)] = (by[nameOf(x)] || 0) + 1; });
+  const kinds = Object.keys(by).sort((a, b) => by[b] - by[a]).slice(0, 6), sel = kinds.includes(view.hk) ? view.hk : kinds[0];
+  const ps = all.filter(x => nameOf(x) === sel).slice(0, 12).reverse(), n = ps.length, last = ps[n - 1];
+  const say = x => `${short(x.d)}: ${[x.hr ? `${x.hr} average` : "", x.hx ? `${x.hx} max` : ""].filter(Boolean).join(", ")}${x.min ? ` · ${x.min} min` : ""}`;
+  let svg = "";
+  if (n > 1) {
+    const vs = ps.flatMap(x => [+x.hr, +x.hx]).filter(v => v > 0); let lo = Math.floor((Math.min(...vs) - 4) / 20) * 20, hi = Math.ceil((Math.max(...vs) + 4) / 20) * 20;
+    const step = hi - lo > 80 ? 40 : 20; if ((hi - lo) % step) lo -= 20;
+    const W = 340, H = 190, L = 30, R = 72, T = 8, B = 24, X = i => L + 8 + i * (W - L - R - 16) / (n - 1), Y = v => T + (hi - v) / (hi - lo) * (H - T - B), cw = (W - L - R - 16) / (n - 1);
+    const at = k => ps.map((x, i) => [i, +x[k]]).filter(q => q[1] > 0), A = at("hr"), M = at("hx"), line = (q, c) => q.length > 1 ? `<polyline class="${c}" points="${q.map(([i, v]) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ")}"/>` : "";
+    let ya = last.hr ? Y(last.hr) + 5 : 0, ym = last.hx ? Y(last.hx) + 5 : 0; if (ya && ym && ya - ym < 17) { const g = (17 - ya + ym) / 2; ya += g; ym -= g; }
+    svg = `<div class="hk" aria-hidden="true"><span><i class="m"></i>Max</span><span><i class="a"></i>Average</span></div>
+      <svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(sel)}: heart rate over the last ${n} sessions">
+      ${Array.from({ length: (hi - lo) / step + 1 }, (_, i) => lo + i * step).map(v => `<line class="g" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
+      <text x="${L}" y="${H - 5}">${esc(short(ps[0].d))}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${esc(short(last.d))}</text>
+      ${line(M, "m")}${line(A, "a")}
+      ${ps.map((x, i) => `<g class="hp" tabindex="0" role="button" aria-pressed="${i === n - 1}" data-hv="${esc(say(x))}" aria-label="${esc(say(x))}"><rect x="${(X(i) - Math.min(cw, 60) / 2).toFixed(1)}" y="0" width="${Math.min(cw, 60).toFixed(1)}" height="${H - B}" fill="transparent"/><line class="c" x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H - B}"/>${x.hx > 0 ? `<circle class="m" cx="${X(i)}" cy="${Y(x.hx)}" r="4.5"/>` : ""}${x.hr > 0 ? `<circle class="a" cx="${X(i)}" cy="${Y(x.hr)}" r="5"/>` : ""}</g>`).join("")}
+      ${ym ? `<text class="e" x="${W - R + 6}" y="${ym}">${+last.hx} max</text>` : ""}${ya ? `<text class="e" x="${W - R + 6}" y="${ya}">${+last.hr} avg</text>` : ""}</svg>`;
+  }
+  return `<section class="hr"><div class="sh"><h2>Heart rate</h2><span>${kinds.length > 1 ? "Beats per minute" : `${esc(sel)} · beats per minute`}</span></div>
+    ${kinds.length > 1 ? `<div class="filters" role="group" aria-label="Type of cardio">${kinds.map(k => `<button type="button" class="f" data-hk="${esc(k)}" aria-pressed="${k === sel}">${esc(k)}</button>`).join("")}</div>` : ""}
+    ${svg}<p id="hpv" aria-live="polite">${esc(say(last))}</p>${n > 1 ? "" : `<p class="rule">The chart starts after your second ${esc(sel.toLowerCase())} with heart rate.</p>`}</section>`;
+}
+// Runs on the iPhone inside the Shortcut. The Health filter there only goes by whole days, so this keeps the readings
+// from the workout itself. Input: "start # end # reading times # reading values". Output: "average; max; readings used".
+const HRJS = String.raw`const p = $text.split("#");
+const M = "JanFebMarAprMayJunJulAugSepOctNovDec";
+const R = /([A-Z][a-z]{2})[a-z]*\.? (\d+), (\d{4})\D+(\d+):(\d+)(?::\d+)?\s*([AP]M)?/g;
+const T = s => [...s.matchAll(R)].map(m => Date.UTC(m[3], M.indexOf(m[1]) / 3, m[2], m[6] ? m[4] % 12 + (m[6] == "PM" ? 12 : 0) : m[4], m[5]));
+const [a] = T(p[0]), [b] = T(p[1]), t = T(p[2]), v = (p[3].match(/[\d.]+/g) || []).map(Number);
+const x = v.filter((n, i) => t[i] >= a && t[i] <= b);
+const avg = x.reduce((s, n) => s + n, 0) / x.length;
+return (x.length ? Math.round(avg) + "; " + Math.round(Math.max(...x)) : "; ") + "; " + x.length + " of " + v.length + "/" + t.length;`;
+const HRHOW = () => `<details class="how"><summary>Add heart rate to the Shortcut</summary>
+      <ol><li>In <b>Settings › Apps › Shortcuts › Advanced</b>, turn on <b>Allow Sharing Large Amounts of Data</b>. It applies to all your Shortcuts. Only each workout's average, max and number of readings are sent.</li>
+        <li>Open <b>Lift Cardio</b>. At the top of the repeat, add <b>Get Dates from Input</b> twice: one for <b>Repeat Item › Start Date</b>, one for <b>Repeat Item › End Date</b>.</li>
+        <li>Add <b>Adjust Date</b>: add <b>1 day</b> to the end date.</li>
+        <li>Add <b>Find Health Samples</b>. Type is <b>Heart Rate</b>, and <b>Start Date</b> is between the start date and the adjusted date. To put a date in, press and hold <b>Date</b> and tap <b>Select Variable</b>. Set <b>Unit</b> to <b>count/min</b>.</li>
+        <li>Add <b>Text</b> with four details and a <code>#</code> between them: Repeat Item's <b>Start Date</b> and <b>End Date</b>, then Health Samples' <b>Start Date</b> and <b>Value</b>.</li>
+        <li>Add <b>Transform Text with JavaScript</b> (from Actions). Give it the <b>Text</b> with the <code>#</code> signs, and replace its sample code with this.<br><button type="button" class="btn" data-hrjs>Copy script</button></li>
+        <li>In the <b>Text</b> that starts with the workout type, put <b>Transformed Text</b> after the last <code>;</code> in place of any heart rate that's there.</li>
+        <li>Run it. Workouts already in your log get their heart rate filled in.</li></ol></details>`;
 const HOWTO = any => `<details class="how"${any ? "" : " open"}><summary>Set up the Fitbit import</summary>
       <h3>Once: turn on syncing</h3><ol><li>Open <b>Google Health</b>. Go to <b>Connections › Apps and services › Apple Health</b> and turn it on.</li><li>Open Apple's <b>Health</b> app and check that a recent Fitbit workout shows up there.</li></ol>
       <h3>Once: make the Shortcut</h3><ol><li>Install <b>Actions</b> by Sindre Sorhus from the App Store. It lets Shortcuts read workouts.</li>
@@ -1362,7 +1417,7 @@ const HOWTO = any => `<details class="how"${any ? "" : " open"}><summary>Set up 
         <li>Add <b>Copy to Clipboard</b>. Run it once and allow it to read your workouts.</li></ol>
       <h3>After each workout</h3><ol><li>Open Google Health so your Fitbit syncs.</li><li>Run <b>Lift Cardio</b>.</li><li>Come back here, tap <b>Import</b>, then <b>Paste</b> if your iPhone asks. You choose what to save.</li></ol></details>`;
 
-// Reads what the Shortcut copied: one workout per line, "type; start; end; distance; calories; heart rate". Anything can be missing.
+// Reads what the Shortcut copied: one workout per line, "type; start; end; distance; calories; average heart rate; max heart rate". Anything can be missing.
 const HK = { 13: "Cycling", 16: "Elliptical", 20: "Functional Strength Training", 24: "Hiking", 35: "Rowing", 37: "Running", 44: "Stair Climbing", 46: "Swimming", 50: "Traditional Strength Training", 52: "Walking", 57: "Yoga", 59: "Core Training", 63: "High Intensity Interval Training", 73: "Mixed Cardio" };
 const MON = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
 function when(t) { // a date with a time, in the styles an iPhone writes
@@ -1380,6 +1435,7 @@ function when(t) { // a date with a time, in the styles an iPhone writes
 const amount = t => { const m = (t || "").replace(/[\u00a0\u202f\u2009\s]/g, "").match(/^(\d[\d.,]*)([a-z]*)/i); if (!m) return null; let n = m[1]; // 1,234.5 · 1.234,5 · 3,1
   n = /[.,]\d{3}$/.test(n) && !/^0/.test(n) && !/[.,].*[.,]/.test(n) && n.includes(",") ? n.replace(",", "") : n.lastIndexOf(",") > n.lastIndexOf(".") ? n.replace(/\./g, "").replace(",", ".") : n.replace(/,/g, "");
   return { n: parseFloat(n), u: m[2].toLowerCase() }; };
+const bpm = t => { const m = String(t || "").replace(",", ".").match(/\d+(?:\.\d+)?/); let n = m ? +m[0] : 0; if (n > 0.5 && n < 4) n *= 60; return n > 30 && n < 240 ? Math.round(n) : undefined; }; // under 4 means beats per second
 function readCardio(text) {
   const out = [], seen = new Set();
   for (const line of String(text).split(/\r?\n/).slice(0, 200)) {
@@ -1390,10 +1446,10 @@ function readCardio(text) {
     if (mins != null && (mins < 1 || mins > 1440)) mins = null;
     const raw = (HK[f[0]] || f[0]).replace(/^HKWorkoutActivityType/, "").replace(/([a-z])([A-Z])/g, "$1 $2").slice(0, 40) || "Cardio";
     const name = [[/run|jog|treadmill/i, "Run"], [/walk/i, "Walk"], [/cycl|bik|spin/i, "Bike"], [/hik/i, "Hike"], [/swim/i, "Swim"], [/row/i, "Row"], [/ellip/i, "Elliptical"], [/stair|step/i, "Stairs"], [/hiit|interval/i, "HIIT"]].find(p => p[0].test(raw))?.[1] || raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
-    const D1 = amount(f[3]), K = amount(f[4]), B = amount(f[5]), x = { name, d: iso(at), at: `${iso(at)}T${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`, min: mins };
+    const D1 = amount(f[3]), K = amount(f[4]), x = { name, d: iso(at), at: `${iso(at)}T${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`, min: mins };
     if (D1 && D1.n > 0) { const u = { km: "km", mi: "mi", mile: "mi", miles: "mi", m: "m", yd: "yd" }[D1.u] || (D1.n > 200 ? "m" : st.du); x.dist = +(D1.n * KM[u] / KM[u === "mi" ? "mi" : u === "km" ? "km" : st.du]).toFixed(2); x.du = u === "mi" || u === "km" ? u : st.du; if (!x.dist) { delete x.dist; delete x.du; } else if (!D1.u) x.guess = true; }
     if (K && K.n > 0) x.kcal = Math.round(K.u === "kj" ? K.n / 4.184 : K.u === "cal" && K.n > 20000 ? K.n / 1000 : K.n) || undefined;
-    if (B && B.n > 30 && B.n < 240) x.hr = Math.round(B.n);
+    x.hr = bpm(f[5]); x.hx = bpm(f[6]); if (x.hr > x.hx) [x.hr, x.hx] = [x.hx, x.hr];
     x.lift = /strength|weight|core|yoga|pilates|stretch|flexib|cooldown|mind|breath/i.test(raw);
     if (seen.has(x.at + name)) continue; seen.add(x.at + name); out.push(x);
   }
@@ -1405,15 +1461,29 @@ function openImport(text, all) {
   const fresh = got.filter(x => !have.has(ckey(x))), rows = fresh.filter(x => all || !skip.has(ckey(x))), hid = fresh.length - rows.length;
   rows.forEach(x => { x.dup = looksAdded(x); });
   D = { mode: "import", rows, text };
+  const hn = addHr(got); if (hn && !$("dlg").open) render();
   const line = x => `<label class="im"><input type="checkbox"${x.lift || x.dup ? "" : " checked"}><span><b>${esc(x.name)}${x.min ? ` · ${x.min} min` : ""}</b><small>${esc([`${day(x.d)}, ${new Date(x.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`, ...cardioTxt(x)].join(" · "))}</small>${x.dup ? "<small>Looks like one you added by hand</small>" : x.lift ? "<small>Not cardio, so it's left out unless you tick it</small>" : x.guess ? `<small>Distance came without a unit. Read as ${x.du}</small>` : ""}</span></label>`;
   $("dlg").innerHTML = `<form method="dialog" class="dl" data-c="cardio"><h2 id="dlh">Import cardio</h2>
-    ${rows.length ? `<p class="dm">${rows.length} new${got.length - fresh.length ? ` · ${got.length - fresh.length} already in your log` : ""}</p><div>${rows.map(line).join("")}</div>`
-      : got.length ? `<p class="dm">Nothing new. ${hid ? "You left the rest out before." : "Everything here is already in your log."}</p>`
+    ${rows.length ? `<p class="dm">${rows.length} new${got.length - fresh.length ? ` · ${got.length - fresh.length} already in your log` : ""}${hn ? `. ${hrMsg(hn)}` : ""}</p><div>${rows.map(line).join("")}</div>`
+      : got.length ? `<p class="dm">${hn ? hrMsg(hn) : "Nothing new"}. ${hid ? "You left the rest out before." : "Everything here is already in your log."}</p>`
       : `<p class="dm">${text ? "No workouts found in what was copied. " : ""}Run your <b>Lift Cardio</b> Shortcut, then paste the result here.</p><label class="fl">Copied workouts <textarea id="cpt" rows="5" placeholder="Running; Dec 23, 2026 at 7:30 AM; …">${esc(text || "")}</textarea></label>`}
     <div class="dla">${hid ? `<button type="button" class="btn" data-dl="hid">Show ${hid} left out</button>` : ""}<span style="flex:1"></span><button type="button" class="btn" data-dl="cancel">${got.length && !rows.length ? "Close" : "Cancel"}</button>${rows.length ? `<button type="button" class="btn go" data-dl="take">Save ticked</button>` : got.length ? "" : `<button type="button" class="btn go" data-dl="chk">Check</button>`}</div></form>`;
   if (!$("dlg").open) $("dlg").showModal();
 }
-const addCardio = x => st.h.push({ id: uid(), s: "cardio", name: x.name, orig: x.name, d: x.d, at: x.at, min: x.min, dist: x.dist, du: x.du, kcal: x.kcal, hr: x.hr, pain: null, rpe: null, note: "" });
+const addCardio = x => st.h.push({ id: uid(), s: "cardio", name: x.name, orig: x.name, d: x.d, at: x.at, min: x.min, dist: x.dist, du: x.du, kcal: x.kcal, hr: x.hr, hx: x.hx, ha: x.hr || x.hx ? 1 : undefined, pain: null, rpe: null, note: "" });
+// Fills in heart rate on workouts already in the log. ha marks numbers that came from the Fitbit: those can be
+// refreshed (the watch may still have been syncing), while anything typed by hand is left alone.
+function addHr(got) {
+  const by = new Map(got.map(x => [ckey(x), x])); let n = 0, ch = false;
+  st.h.forEach(e => {
+    const x = e.s === "cardio" && e.at && by.get(ckey(e)); if (!x || !(x.hr || x.hx)) return;
+    const none = !e.hr && !e.hx;
+    if (none || e.ha) { const hr = x.hr || e.hr, hx = x.hx || e.hx; if (hr !== e.hr || hx !== e.hx) { if (none || !e.hx && hx || !e.hr && hr) n++; e.hr = hr; e.hx = hx; ch = true; } e.ha = 1; }
+    else if (!e.hx && x.hx >= e.hr) { e.hx = x.hx; n++; ch = true; }
+  });
+  if (ch) save(); return n;
+}
+const hrMsg = n => `Heart rate added to ${n} workout${n === 1 ? "" : "s"}`;
 const looksAdded = x => st.h.some(y => y.s === "cardio" && !y.at && y.d === x.d && y.name === x.name && Math.abs((y.min || 0) - (x.min || 0)) <= 10);
 
 // ---- Automatic import ----
@@ -1431,11 +1501,12 @@ function autoSync(force) {
     auto.err = ""; auto.at = Date.now(); auto.body = String(j.body || ""); auto.sent = j.updated_at || "";
     const have = new Set(st.h.filter(x => x.at).map(ckey)), skip = new Set(st.cx), before = cardioMin(weekDays(0)), got = readCardio(auto.body);
     const add = got.filter(x => !x.lift && !have.has(ckey(x)) && !skip.has(ckey(x)) && !looksAdded(x));
-    auto.got = got.length; add.forEach(addCardio);
+    auto.got = got.length; const hn = addHr(got); add.forEach(addCardio);
     if (add.length) { keep(); save(); }
     const calm = !window.liftBusy();
-    if (calm && (view.name === "cardio" || add.length)) { const y = scrollY; render(); scrollTo(0, y); }
+    if (calm && (view.name === "cardio" || add.length || hn)) { const y = scrollY; render(); scrollTo(0, y); }
     if (add.length && !(calm && goalHit(before, cardioMin(weekDays(0))))) toast(`${add.length} workout${add.length === 1 ? "" : "s"} added from your Fitbit`);
+    else if (hn && !add.length) toast(hrMsg(hn));
     else if (force && !add.length) toast(got.length ? "Nothing new" : "No workouts have arrived yet");
   }).catch(e => { auto.err = boxErr(e); auto.at = Date.now(); if (view.name === "cardio" && !window.liftBusy()) render(); if (force) toast(auto.err || "Couldn't check. Are you online?"); }).finally(() => { auto.busy = false; });
 }
@@ -1641,7 +1712,7 @@ function openLog(o) {
       <label class="fl" id="dnw"${s === "other" ? "" : " hidden"}>Name <input id="dn" placeholder="Run, bike, swim…" value="${esc(e && e.name || "")}"></label>
       <label class="fl">Minutes <input id="dmn" type="number" inputmode="numeric" min="0" max="600" placeholder="Optional" value="${e && e.min ? e.min : ""}"></label>
       <div data-only="cardio" class="two"${s === "cardio" ? "" : " hidden"}><label class="fl">Distance (${st.du}) <input id="ddi" inputmode="decimal" placeholder="Optional" value="${e && e.dist ? +(e.dist * KM[e.du || "km"] / KM[st.du]).toFixed(2) : ""}"></label><label class="fl">Calories <input id="dkc" type="number" inputmode="numeric" min="0" placeholder="Optional" value="${e && e.kcal || ""}"></label></div>
-      <label class="fl" data-only="cardio"${s === "cardio" ? "" : " hidden"}>Average heart rate <input id="dhr" type="number" inputmode="numeric" min="0" max="250" placeholder="Optional" value="${e && e.hr || ""}"></label>`}
+      <div data-only="cardio" class="two"${s === "cardio" ? "" : " hidden"}><label class="fl">Average heart rate <input id="dhr" type="number" inputmode="numeric" min="0" max="250" placeholder="Optional" value="${e && e.hr || ""}"></label><label class="fl">Max heart rate <input id="dhx" type="number" inputmode="numeric" min="0" max="250" placeholder="Optional" value="${e && e.hx || ""}"></label></div>`}
     <label class="fl">Date <input type="date" id="dd" value="${d}" max="${today()}" required></label>
     ${old != null ? `<p class="dm">Saved with one pain score, ${old}/10. Rate a joint to replace it.</p>` : ""}
     <fieldset><legend>Shoulder pain <small>0 none · 10 worst</small></legend>${scale("ps", 0, 10)}</fieldset>
@@ -1672,8 +1743,10 @@ function dlgClick(t) {
     view.wk = 0; location.hash = REHAB.includes(k) ? "#rehab" : "#log"; return;
   }
   const s = $("ds").value, mn = parseInt($("dmn").value, 10), extra = { s, name: s === "other" ? $("dn").value.trim() : undefined, min: mn > 0 ? mn : null }, was = cardioMin(weekDays(0)), rw = rehabN();
-  if (s === "cardio") { const pos = v => v > 0 ? v : undefined; extra.name = $("dct").value; extra.dist = pos(num($("ddi").value)); extra.du = extra.dist ? st.du : undefined; extra.kcal = pos(Math.round(num($("dkc").value))); extra.hr = pos(Math.round(num($("dhr").value))); }
-  else Object.assign(extra, { dist: undefined, du: undefined, kcal: undefined, hr: undefined });
+  if (s === "cardio") { const pos = v => v > 0 ? v : undefined; extra.name = $("dct").value; extra.dist = pos(num($("ddi").value)); extra.du = extra.dist ? st.du : undefined; extra.kcal = pos(Math.round(num($("dkc").value))); extra.hr = pos(Math.round(num($("dhr").value))); extra.hx = pos(Math.round(num($("dhx").value)));
+    if (extra.hr > extra.hx) { toast("Max heart rate can't be lower than the average"); $("dhx").focus(); return; }
+    const e = D.id && st.h.find(x => x.id === D.id); extra.ha = e && e.ha && e.hr === extra.hr && e.hx === extra.hx ? 1 : undefined; }
+  else Object.assign(extra, { dist: undefined, du: undefined, kcal: undefined, hr: undefined, hx: undefined, ha: undefined });
   if (D.id) Object.assign(st.h.find(x => x.id === D.id), base, extra);
   else { st.h.push(Object.assign({ id: uid() }, base, extra)); keep(); }
   save(); $("dlg").close(); render(); const rh = rehabHit(rw); if (rh) splash(rh, `${SHORT[rh]} goal hit`); if (!goalHit(was, cardioMin(weekDays(0)))) toast(rh ? `${SHORT[rh]} goal met this week` : D.id ? "Entry updated" : REHAB.includes(s) ? "Rehab logged" + (view.name === "rehab" ? "" : ". It's in the Rehab tab") : "Workout logged" + (view.name === "rehab" ? ". It's in the Log tab" : ""));
@@ -1712,8 +1785,8 @@ function setUnit(u) {
 }
 function exportCsv() {
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const rows = [["date", "weekday", "workout", "sets_done", "sets_planned", "minutes", "pain", "effort", "notes", "exercises", "distance", "distance_unit", "calories", "average_heart_rate", "shoulder_pain", "ankle_pain"]]
-    .concat(st.h.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).map(x => [x.d, parse(x.d).toLocaleDateString("en-US", { weekday: "long" }), nameOf(x), x.done ?? "", x.total ?? "", x.min ?? "", x.pain ?? "", x.rpe ?? "", x.note || "", (x.ex || []).map(e => `${EX[e.id] ? EX[e.id].name : e.id}: ${sumTxt({ sets: setsOf(e) })}`).join("; "), x.dist ?? "", x.dist ? x.du : "", x.kcal ?? "", x.hr ?? "", x.ps ?? "", x.pa ?? ""]));
+  const rows = [["date", "weekday", "workout", "sets_done", "sets_planned", "minutes", "pain", "effort", "notes", "exercises", "distance", "distance_unit", "calories", "average_heart_rate", "max_heart_rate", "shoulder_pain", "ankle_pain"]]
+    .concat(st.h.slice().sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).map(x => [x.d, parse(x.d).toLocaleDateString("en-US", { weekday: "long" }), nameOf(x), x.done ?? "", x.total ?? "", x.min ?? "", x.pain ?? "", x.rpe ?? "", x.note || "", (x.ex || []).map(e => `${EX[e.id] ? EX[e.id].name : e.id}: ${sumTxt({ sets: setsOf(e) })}`).join("; "), x.dist ?? "", x.dist ? x.du : "", x.kcal ?? "", x.hr ?? "", x.hx ?? "", x.ps ?? "", x.pa ?? ""]));
   download(rows.map(r => r.map(q).join(",")).join("\n"), "text/csv", `lift-rehab-log-${today()}.csv`);
 }
 
@@ -1755,6 +1828,8 @@ document.addEventListener("click", ev => {
   }
   if (view.name === "cardio") {
     if (t.dataset.ed) { openLog({ mode: "edit", id: t.dataset.ed }); return; }
+    if (t.dataset.hrjs !== undefined) { copyText(HRJS, "Script copied"); return; }
+    if (t.dataset.hk) { const y = scrollY; view.hk = t.dataset.hk; render(); scrollTo(0, y); document.querySelector(`[data-hk][aria-pressed=true]`)?.focus({ preventScroll: true }); return; }
     if (t.dataset.cw) { document.querySelectorAll("[data-cw]").forEach(b => b.setAttribute("aria-pressed", b === t)); $("cpv").textContent = t.dataset.cw; return; }
     if (t.dataset.cg) { st.cg = Math.max(10, Math.min(1000, st.cg + +t.dataset.cg)); save(); render(); return; }
     if (t.dataset.du) { st.du = t.dataset.du; save(); render(); return; }
@@ -1811,6 +1886,9 @@ document.addEventListener("click", ev => {
   if (t.dataset.f) { view.filter = t.dataset.f; render(); }
 });
 document.addEventListener("click", ev => { const g = ev.target.closest && ev.target.closest(".pt"); if (g) $("pv").textContent = g.dataset.pv; });
+const pickHr = g => { document.querySelectorAll(".hp").forEach(b => b.setAttribute("aria-pressed", b === g)); $("hpv").textContent = g.dataset.hv; };
+document.addEventListener("click", ev => { const g = ev.target.closest && ev.target.closest(".hp"); if (g) pickHr(g); });
+document.addEventListener("keydown", ev => { const g = ev.target.closest && ev.target.closest(".hp"); if (g && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); pickHr(g); } });
 document.addEventListener("keydown", ev => { const g = ev.target.closest && ev.target.closest(".pt"); if (g && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); $("pv").textContent = g.dataset.pv; } });
 document.addEventListener("change", ev => { if (ev.target.id === "rsf" && ev.target.files[0]) { restore(ev.target.files[0]); ev.target.value = ""; }
   if (ev.target.id === "artf" && ev.target.files[0]) { addArt(ev.target.files[0]); ev.target.value = ""; }
@@ -1836,7 +1914,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=24"></script>
+<script type="module" src="fig3d.js?v=25"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
