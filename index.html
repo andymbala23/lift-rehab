@@ -244,11 +244,11 @@ main{padding-block:24px 48px;display:flex;flex-direction:column;gap:34px}
 .rv{--acc:var(--ink)}
 .co h3{font-size:22px}
 /* Senpai: a manga speech bubble under the athlete, and a small card on Home */
-.bub{position:relative;background:light-dark(#fff,#0a0a0a);color:light-dark(#0a0a0a,#fff);padding:14px 16px;margin-top:24px;display:flex;flex-direction:column;gap:6px}
+.bub{position:relative;background:#fff;color:#0a0a0a;padding:14px 16px;margin-top:24px;display:flex;flex-direction:column;gap:6px}
 .bub:before{content:"";position:absolute;left:44px;top:-28px;width:42px;height:29px;background:inherit;clip-path:polygon(0 100%,100% 100%,78% 0)}
-.bub small{font-size:14px;font-weight:700;color:light-dark(#575757,#ababab)}.bub p{margin:0;font-size:21px;line-height:1.3;font-weight:800}
+.bub small{font-size:14px;font-weight:700;color:#575757}.bub p{margin:0;font-size:21px;line-height:1.3;font-weight:800}
 .sp{display:grid;grid-template-columns:64px 1fr auto;gap:14px;align-items:center;border:3px solid var(--ink);color:inherit;text-decoration:none;padding-right:12px;overflow:hidden}
-.sg{align-self:stretch;background:var(--ink);display:grid;place-content:center;min-height:84px}.sg .gl{width:48px;height:48px;fill:var(--bg)}
+.spk{align-self:stretch;background:var(--ink);display:grid;place-content:center;min-height:84px}.spk .gl{width:48px;height:48px;fill:var(--bg)}
 .sx{display:flex;flex-direction:column;gap:3px;padding:10px 0;min-width:0}.sx small{font-size:14px;font-weight:700;color:var(--mute)}
 .sx b{font-size:16px;line-height:1.35;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.sp>i{font-style:normal;font-size:26px;font-weight:800}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -1665,7 +1665,7 @@ const reviewLink = wk => { const o = review(); return o && o.week === wk ? `<a c
 // Home: one line from Senpai. A review you haven't opened comes first, then what stands out about your latest workout.
 function senpaiCard() {
   const o = unread() ? nowReview() : null, x = o ? null : newest(x => x.d >= daysAgo(6)), t = o ? o.sum : x && coach(x)[0]?.t; if (!t) return "";
-  return `<a class="sp" href="#senpai"><span class="sg">${glyph("senpai")}</span><span class="sx"><small>${o ? `Your week, ${esc(revSpan(o))} <span class="tag">New</span>` : `Senpai · ${esc(nameOf(x))}, ${esc(day(x.d))}`}</small><b>${esc(t)}</b></span><i aria-hidden="true">›</i></a>`;
+  return `<a class="sp" href="#senpai"><span class="spk">${glyph("senpai")}</span><span class="sx"><small>${o ? `Your week, ${esc(revSpan(o))} <span class="tag">New</span>` : `Senpai · ${esc(nameOf(x))}, ${esc(day(x.d))}`}</small><b>${esc(t)}</b></span><i aria-hidden="true">›</i></a>`;
 }
 // The Senpai tab: the athlete says the headline, and the details are below.
 function renderSenpai() {
@@ -2106,7 +2106,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=28"></script>
+<script type="module" src="fig3d.js?v=29"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
