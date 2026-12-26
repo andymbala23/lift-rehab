@@ -216,7 +216,16 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     // Extra headroom for tall hair, so the picture is framed to fit it.
     let tall = 0;
     if (mine) { const top = new THREE.Box3().setFromObject(mesh, true).max.y; tall = Math.max(0, top - wp(B.neck).y - 16); }
-    window.Fig3D = { pose, render, tall };
+    // How far the back reaches behind the line from hips to neck, so a backrest can sit against it. Outliers (a belt knot, a tail) are left out.
+    const behind = [], h0 = wp(B.LeftUpLeg).add(wp(B.RightUpLeg)).multiplyScalar(0.5), up = wp(B.neck).sub(h0), v = new THREE.Vector3(), { position: P, skinIndex: I, skinWeight: W } = mesh.geometry.attributes;
+    for (let i = 0; i < P.count; i++) {
+      let k = 0; for (let j = 1; j < 4; j++) if (W.getComponent(i, j) > W.getComponent(i, k)) k = j;
+      if (!/Hips|Spine|Shoulder/.test(mesh.skeleton.bones[I.getComponent(i, k)].name)) continue;
+      mesh.applyBoneTransform(i, v.fromBufferAttribute(P, i)).applyMatrix4(mesh.matrixWorld).sub(h0);
+      if (Math.abs(v.x) < 12) behind.push(up.z * v.y / up.y - v.z);
+    }
+    const back = behind.sort((a, b) => b - a)[Math.floor(behind.length * 0.02)];
+    window.Fig3D = { pose, render, tall, back };
     dispatchEvent(new Event('fig3d-ready'));
   };
   const loader = new GLTFLoader(), standard = () => loader.load(new URL('./athlete.glb', import.meta.url).href, g => setup(g, false), undefined, () => { /* model failed to load: the canvas mannequin stays */ });
