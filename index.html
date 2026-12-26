@@ -1498,20 +1498,26 @@ const [a] = T(p[0]), [b] = T(p[1]), t = T(p[2]), v = (p[3].match(/[\d.]+/g) || [
 const x = v.filter((n, i) => t[i] >= a && t[i] <= b);
 const avg = x.reduce((s, n) => s + n, 0) / x.length;
 return (x.length ? Math.round(avg) + "; " + Math.round(Math.max(...x)) : "; ") + "; " + x.length + " of " + v.length + "/" + t.length;`;
-const HRHOW = () => `<details class="how"><summary>Add heart rate to the Shortcut</summary>
-      <ol><li>In <b>Settings › Apps › Shortcuts › Advanced</b>, turn on <b>Allow Sharing Large Amounts of Data</b>. It applies to all your Shortcuts. Only each workout's average, max and number of readings are sent.</li>
-        <li>Open <b>Lift Cardio</b>. At the top of the repeat, add <b>Get Dates from Input</b> twice: one for <b>Repeat Item › Start Date</b>, one for <b>Repeat Item › End Date</b>.</li>
+const HRHOW = () => `<details class="how"><summary>Add heart rate with a second Shortcut</summary>
+      <p class="rule">Reading heart rate is slow, and your iPhone stops a Shortcut that takes too long. So <b>Lift Cardio</b> sends the workouts, and a copy of it sends the heart rate.</p>
+      <h3>Once: make Lift Heart</h3><ol><li>Finish the automatic import above first. Then press and hold <b>Lift Cardio</b>, tap <b>Duplicate</b>, and rename the copy <b>Lift Heart</b>.</li>
+        <li>In <b>Settings › Apps › Shortcuts › Advanced</b>, turn on <b>Allow Sharing Large Amounts of Data</b>. It applies to all your Shortcuts. Only each workout's average, max and number of readings are sent.</li>
+        <li>In <b>Lift Heart</b>, change the address in <b>Get Contents of URL</b> to this one.<br><button type="button" class="btn" data-hurl>Copy address</button></li>
+        <li>Set the <b>Find Workout</b> limit to <b>2</b>.</li>
+        <li>At the top of the repeat, add <b>Get Dates from Input</b> twice: one for <b>Repeat Item › Start Date</b>, one for <b>Repeat Item › End Date</b>.</li>
         <li>Add <b>Adjust Date</b>: add <b>1 day</b> to the end date.</li>
         <li>Add <b>Find Health Samples</b>. Type is <b>Heart Rate</b>, and <b>Start Date</b> is between the start date and the adjusted date. To put a date in, press and hold <b>Date</b> and tap <b>Select Variable</b>. Set <b>Unit</b> to <b>count/min</b>.</li>
+        <li>In the same step, sort by <b>Start Date</b>, <b>Latest First</b>, and limit it to <b>300</b>. That's about the last two and a half hours.</li>
         <li>Add <b>Text</b> with four details and a <code>#</code> between them: Repeat Item's <b>Start Date</b> and <b>End Date</b>, then Health Samples' <b>Start Date</b> and <b>Value</b>.</li>
         <li>Add <b>Transform Text with JavaScript</b> (from Actions). Give it the <b>Text</b> with the <code>#</code> signs, and replace its sample code with this.<br><button type="button" class="btn" data-hrjs>Copy script</button></li>
-        <li>In the <b>Text</b> that starts with the workout type, put <b>Transformed Text</b> after the last <code>;</code> in place of any heart rate that's there.</li>
-        <li>Run it. Workouts already in your log get their heart rate filled in.</li></ol></details>`;
+        <li>In the <b>Text</b> that starts with the workout type, put <b>Transformed Text</b> after the last <code>;</code>.</li>
+        <li>Set its trigger to <b>Google Health</b>, <b>Is Closed</b>, so it runs once your Fitbit has synced.</li></ol>
+      <h3>If heart rate is missing</h3><ol><li>Open <b>Lift Heart</b>, tap <b>▶</b> and stay on that screen until it finishes.</li><li>For a workout from earlier in the day, turn off the limit of 300 for that run.</li></ol></details>`;
 const HOWTO = any => `<details class="how"${any ? "" : " open"}><summary>Set up the Fitbit import</summary>
       <h3>Once: turn on syncing</h3><ol><li>Open <b>Google Health</b>. Go to <b>Connections › Apps and services › Apple Health</b> and turn it on.</li><li>Open Apple's <b>Health</b> app and check that a recent Fitbit workout shows up there.</li></ol>
       <h3>Once: make the Shortcut</h3><ol><li>Install <b>Actions</b> by Sindre Sorhus from the App Store. It lets Shortcuts read workouts.</li>
         <li>Open <b>Shortcuts</b>, tap <b>+</b> and name the new shortcut <code>Lift Cardio</code></li>
-        <li>Add <b>Find Workout</b> (from Actions). Sort by <b>Start Date</b>, latest first, and limit it to <b>20</b>.</li>
+        <li>Add <b>Find Workout</b> (from Actions). Sort by <b>Start Date</b>, latest first, and limit it to <b>10</b>.</li>
         <li>Add <b>Repeat with Each</b>. It should pick up the workouts by itself.</li>
         <li>Inside the repeat, add <b>Text</b>. Put in these five details of <b>Repeat Item</b> with a <code>;</code> between them:<br><code>Type; Start Date; End Date; Distance; Calories</code><br>To add each one, insert <b>Repeat Item</b>, tap it and choose the detail.</li>
         <li>After <b>End Repeat</b>, add <b>Combine Text</b> with <b>New Lines</b>, using <b>Repeat Results</b>.</li>
@@ -1576,10 +1582,11 @@ function openImport(text, all) {
 const addCardio = x => st.h.push({ id: uid(), s: "cardio", name: x.name, orig: x.name, d: x.d, at: x.at, min: x.min, dist: x.dist, du: x.du, kcal: x.kcal, hr: x.hr, hx: x.hx, hn: x.hn, ha: x.hr || x.hx ? 1 : undefined, pain: null, rpe: null, note: "" });
 // Fills in heart rate on workouts already in the log. ha marks numbers that came from the Fitbit: those can be
 // refreshed (the watch may still have been syncing), while anything typed by hand is left alone.
+const fuller = (e, x) => !(e.ha && e.hn && x.hn < e.hn);      // a Shortcut that stopped early, or read only part of the day, must not replace a complete reading
 function addHr(got) {
   const by = new Map(got.map(x => [ckey(x), x])); let n = 0, ch = false;
   st.h.forEach(e => {
-    const x = e.s === "cardio" && e.at && by.get(ckey(e)); if (!x || !(x.hr || x.hx)) return;
+    const x = e.s === "cardio" && e.at && by.get(ckey(e)); if (!x || !(x.hr || x.hx) || !fuller(e, x)) return;
     const none = !e.hr && !e.hx;
     if (none || e.ha) { const hr = x.hr || e.hr, hx = x.hx || e.hx; if (hr !== e.hr || hx !== e.hx) { if (none || !e.hx && hx || !e.hr && hr) n++; e.hr = hr; e.hx = hx; ch = true; } if (x.hn && x.hn !== e.hn) { e.hn = x.hn; ch = true; } e.ha = 1; }
     else if (!e.hx && x.hx >= e.hr) { e.hx = x.hx; n++; ch = true; }
@@ -1591,7 +1598,7 @@ function addHr(got) {
 function attachLift(got) {
   let n = 0, ch = false; const cand = got.filter(x => (x.wts || x.gen) && x.min);
   const over = (e, x) => { const a = +new Date(x.at), b = a + x.min * 6e4; return Math.max(0, Math.min(b + 6e4, e.t1) - Math.max(a, e.t0)) / 6e4; };
-  const put = (e, x) => { ["hr", "hx", "hn", "kcal"].forEach(k => { if (x[k] && e[k] !== x[k]) { e[k] = x[k]; ch = true; } }); if (x.hr || x.hx) e.ha = 1; };
+  const put = (e, x) => { (fuller(e, x) ? ["hr", "hx", "hn", "kcal"] : ["kcal"]).forEach(k => { if (x[k] && e[k] !== x[k]) { e[k] = x[k]; ch = true; } }); if (x.hr || x.hx) e.ha = 1; };
   st.h.forEach(e => {
     if (!ORDER.includes(e.s)) return;
     if (e.fw) { const x = cand.find(q => ckey(q) === e.fw); if (x) { const had = e.hr; put(e, x); if (!had && e.hr) n++; } return; }
@@ -1616,7 +1623,7 @@ const readBox = key => fetch(BOX, { cache: "no-store", headers: { Authorization:
 // ---- Copy of the log, and Senpai's weekly review ----
 // The same private repository has two more issues: this app keeps a copy of the log in one, and a Claude task that runs on Sunday nights
 // leaves its review in the other. A copy is never written over a log from another copy of the app without asking.
-const LOGBOX = BOX.replace(/1$/, "2"), REVBOX = BOX.replace(/1$/, "3");
+const LOGBOX = BOX.replace(/1$/, "2"), REVBOX = BOX.replace(/1$/, "3"), HRBOX = BOX.replace(/1$/, "4");
 const mem = { get: k => { try { return localStorage.getItem("lift-rehab-" + k) || ""; } catch (e) { return ""; } }, set: (k, v) => { try { localStorage.setItem("lift-rehab-" + k, v); } catch (e) {} } };
 const lg = { busy: false, err: "", other: null, rev: mem.get("rev") };
 const devId = () => { let d = mem.get("dev"); if (!d) mem.set("dev", d = uid()); return d; };
@@ -1695,12 +1702,18 @@ function getReview() {
   return boxCall(REVBOX).then(j => { const b = String(j.body || ""); if (b === lg.rev) return; lg.rev = b; mem.set("rev", b); if (/^(home|log|senpai)$/.test(view.name) && !window.liftBusy()) { const y = scrollY; render(); scrollTo(0, y); } }).catch(() => {});
 }
 const boxErr = e => e.code === 401 ? "The key has expired or isn't right. Make a new one and connect again" : e.code === 403 || e.code === 404 ? "The key can't open lift-rehab-data. Check its repository and that Issues is set to Read and write" : "";
+// Heart rate comes from a second Shortcut, which is slower, in its own box: a run that times out holds nothing up. Same workouts, same lines.
+function withHeart(got, extra) {
+  const by = new Map(got.map(x => [ckey(x), x]));
+  extra.forEach(x => { const g = by.get(ckey(x)); if (!g) got.push(x); else if ((x.hr || x.hx) && !(g.hn >= x.hn)) Object.assign(g, { hr: x.hr, hx: x.hx, hn: x.hn }); });
+  return got;
+}
 function autoSync(force) {
   if (!auto.key || auto.busy || (!force && Date.now() - auto.at < 60000)) return;
   auto.busy = true;
-  readBox(auto.key).then(j => {
+  Promise.all([readBox(auto.key), boxCall(HRBOX).then(j => String(j.body || ""), () => "")]).then(([j, hb]) => {
     auto.err = ""; auto.at = Date.now(); auto.body = String(j.body || ""); auto.sent = j.updated_at || "";
-    const got = readCardio(auto.body), ln = attachLift(got), have = new Set(st.h.filter(x => x.at || x.fw).map(x => x.fw || ckey(x))), skip = new Set(st.cx), before = cardioMin(weekDays(0));
+    const got = withHeart(readCardio(auto.body), readCardio(hb)), ln = attachLift(got), have = new Set(st.h.filter(x => x.at || x.fw).map(x => x.fw || ckey(x))), skip = new Set(st.cx), before = cardioMin(weekDays(0));
     const add = got.filter(x => !x.lift && !lifting(x) && !have.has(ckey(x)) && !skip.has(ckey(x)) && !looksAdded(x));
     auto.got = got.length; const hn = addHr(got) + ln; add.forEach(addCardio);
     if (add.length) { keep(); save(); }
@@ -1731,7 +1744,7 @@ function autoHow() {
       <li>Add a <b>Header</b>. The name is <code>Authorization</code>. For the value, paste this.<br><button type="button" class="btn" data-ghead${on ? "" : " disabled"}>${on ? "Copy header value" : "Connect the key first"}</button></li>
       <li>Set <b>Request Body</b> to <b>JSON</b>. Add a <b>Text</b> field named <code>body</code> with <b>Combined Text</b> as its value.</li>
       <li>Run it once and allow it to connect. Then come back and tap <b>Check now</b>.</li></ol>
-    <h3>3. Let it run by itself</h3><ol><li>In <b>Shortcuts</b>, open <b>Automation</b>, tap <b>+</b> and choose <b>App</b>.</li><li>Pick an app you open every day, and <b>Is Opened</b>.</li><li>Choose <b>Run Immediately</b>, then pick <b>Lift Cardio</b>.</li></ol>
+    <h3>3. Let it run by itself</h3><ol><li>In <b>Shortcuts</b>, open <b>Automation</b>, tap <b>+</b> and choose <b>App</b>.</li><li>Pick <b>Google Health</b>, and <b>Is Opened</b>.</li><li>Choose <b>Run Immediately</b>, then pick <b>Lift Cardio</b>.</li></ol>
     <p class="rule">It runs when you open an app because a locked iPhone won't share health data.</p></details>`;
 }
 function takeImport() {
@@ -2033,6 +2046,7 @@ document.addEventListener("click", ev => {
   if (view.name === "cardio") {
     if (t.dataset.ed) { openLog({ mode: "edit", id: t.dataset.ed }); return; }
     if (t.dataset.hrjs !== undefined) { copyText(HRJS, "Script copied"); return; }
+    if (t.dataset.hurl !== undefined) { copyText(HRBOX, "Address copied"); return; }
     if (t.dataset.hk) { const y = scrollY; view.hk = t.dataset.hk; render(); scrollTo(0, y); document.querySelector(`[data-hk][aria-pressed=true]`)?.focus({ preventScroll: true }); return; }
     if (t.dataset.cw) { document.querySelectorAll("[data-cw]").forEach(b => b.setAttribute("aria-pressed", b === t)); $("cpv").textContent = t.dataset.cw; return; }
     if (t.dataset.cg) { st.cg = Math.max(10, Math.min(1000, st.cg + +t.dataset.cg)); save(); render(); return; }
@@ -2118,7 +2132,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=31"></script>
+<script type="module" src="fig3d.js?v=32"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
