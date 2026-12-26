@@ -960,14 +960,14 @@ const EX = {
   lp: { name: "Leg press", cat: "Legs", target: "Quads and glutes", tp: "legp", cam: [6, 12], hl: ["th_a", "th_b", "glute"], arc: ["fa"],
     cue: "Feet shoulder width, a little high on the plate, heels down. Lower until your knees are near 90°, before your hips lift off the pad. Press without locking your knees.",
     pose: p => { const q = Math.SQRT1_2, P = [-24, 36], d = m(71, 90, p), at = (u, v, z) => [P[0] + (u - v) * q, P[1] + (u + v) * q, z];      // u: along the rails, v: up the foot plate, which is at d
-      const slab = (a, b, w, wide, c, f) => ({ t: "line", a, b, w, wide, c, face: [f * q, f * q, 0] }), L = (a, b, w, c) => ({ t: "line", a, b, w, c }), foot = at(130, -20, 0)[0];
+      const slab = (a, b, w, wide, c, f) => ({ t: "line", a, b, w, wide, c, face: [f * q, f * q, 0] }), L = (a, b, w, c) => ({ t: "line", a, b, w, c }), foot = at(130, -20, 0)[0], G = [P[0] + 3, P[1] + 2], B = window.Fig3D?.back ? window.Fig3D.back + 4.8 : 13;      // B: the backrest sits against this athlete's back
       return { yaw: 90, pel: [P[0], P[1], 0], lean: -48, head: [0, 0, 3],
-        arms: two(s => ({ h: ["w", P[0] - 5, P[1] + 5, 25 * s], hold: [1, 0, 0], palm: [0, -1, 0], pole: { w: [-0.8, -0.2, s] } })),
-        legs: two(s => ({ f: ["w", ...at(d - 8, 2, 12 * s)], pole: { w: [-q, q, 0.12 * s] }, toe: [-q, q, 0.12 * s], sole: { n: [-q, -q, 0], d: [-q, q, 0.12 * s] } })),
+        arms: two(s => ({ h: ["w", G[0], G[1], -25 * s], hold: [0.6, 0.8, 0], palm: [0, 0, s], pole: { w: [-0.7, -0.5, -s] } })),
+        legs: two(s => ({ f: ["w", ...at(d - 8, 2, -12 * s)], pole: { w: [-q, q, -0.12 * s] }, toe: [-q, q, -0.12 * s], sole: { n: [-q, -q, 0], d: [-q, q, -0.12 * s] } })),
         props: [slab(at(d, -14, 0), at(d, 34, 0), 5, 50, "steel", -1), ...two(s => L(at(30, -20, 30 * s), at(130, -20, 30 * s), 4, "steel")), ...two(s => L([foot, at(130, -20, 0)[1], 30 * s], [foot, 0, 30 * s], 5, "post")), ...two(s => L(at(30, -20, 30 * s), [at(30, -20, 0)[0], 0, 30 * s], 5, "post")),
           ...two(s => L(at(d + 4, -10, 20 * s), at(d + 26, -14, 20 * s), 4, "iron")), ...two(s => L(at(d + 26, -14, 18 * s), at(d + 26, -14, 52 * s), 3.4, "steel")), ...two(s => ({ t: "plate", at: at(d + 26, -14, 42 * s), axis: [0, 0, 1], r: 18 })),
-          slab(at(-13, 4, 0), at(-13, 76, 0), 8, 34, "pad", 1), { t: "box", c3: [P[0] + 3, P[1] - 14, 0], sz: [17, 4, 17], col: "#25282e", dz: -30 }, L([P[0], 0, 0], [P[0], P[1] - 18, 0], 7, "post"),
-          ...two(s => L([P[0] - 12, P[1] + 5, 25 * s], [P[0] + 8, P[1] + 5, 25 * s], 3, "iron")), ...two(s => L([P[0] + 7, P[1] + 5, 25 * s], [P[0] + 7, P[1] - 14, 18 * s], 3, "iron"))] }; } },
+          slab(at(-B, 0, 0), at(-B, 66, 0), 8, 24, "pad", 1), { t: "box", c3: [P[0], P[1] - 14, 0], sz: [20, 4, 17], col: "#25282e", dz: -30 }, L([P[0], 0, 0], [P[0], P[1] - 18, 0], 7, "post"),
+          ...two(s => L([G[0] - 6, G[1] - 8, 25 * s], [G[0] + 6, G[1] + 8, 25 * s], 3, "iron")), ...two(s => L([G[0] - 6, G[1] - 8, 25 * s], [G[0] - 2, P[1] - 14, 15 * s], 3, "iron"))] }; } },
   rl: { name: "Reverse lunge", cat: "Legs", target: "Quads and glutes", tp: "lunge", palms: "in", cam: [40, 6], hl: ["th_a", "glute"], arc: ["pel"],
     cue: "Step back, lower until both knees are near 90°, front knee over the ankle. Drive through the front heel.",
     pose: p => ({ yaw: 90, pel: [m(4, -26, p), m(95, 52, p), 0], lean: m(2, 8, p),
@@ -2118,7 +2118,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=30"></script>
+<script type="module" src="fig3d.js?v=31"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
