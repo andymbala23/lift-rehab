@@ -414,7 +414,7 @@ function solve(o) {
     const G = Object.assign({ f: ["fl", s * 10, 1], pole: [0, 0, 1] }, (o.legs || [])[i]);
     const [K, Fp] = ik(hip[i], P(G.f, i), TH, SN, pole(G.pole));
     J["k" + n] = K; J["f" + n] = Fp; J.kpole[n] = pole(G.pole);
-    J.foot[n] = { plant: G.heel != null || !Array.isArray(G.toe), heel: G.heel, air: G.air || 0, at: P(G.f, i) };
+    J.foot[n] = { plant: G.heel != null || !Array.isArray(G.toe), heel: G.heel, air: G.air || 0, at: P(G.f, i), sole: G.sole };      // sole: {n, d}: flat on a tilted plate that faces n, toes along d
     let toe;
     if (Array.isArray(G.toe)) toe = add(Fp, mul(nrm(G.toe), FT));
     else { const dy = Math.max(0, Math.min(FT - 0.5, Fp[1] - 1)); toe = add(Fp, add(mul(Fh, Math.sqrt(FT * FT - dy * dy)), [0, -dy, 0])); }
@@ -736,6 +736,7 @@ const T = {
   pushdown: [[1.2, "Press down", 0, 1], [0.6, "Lockout", 1, 1], [2, "Return · 2s", 1, 0], [0.4, "Reset", 0, 0]],
   hinge: [[2.2, "Hinge back · 2s", 0, 1], [0.5, "Stretch", 1, 1], [1.4, "Drive hips", 1, 0], [0.6, "Stand tall", 0, 0]],
   lunge: [[1.6, "Step back", 0, 1], [0.5, "Hold", 1, 1], [1.4, "Drive up", 1, 0], [0.5, "Reset", 0, 0]],
+  legp: [[1.3, "Press", 0, 1], [0.5, "Knees soft", 1, 1], [2.4, "Lower · 2s", 1, 0], [0.4, "Reset", 0, 0]],
   thrust: [[1.2, "Drive up", 0, 1], [1, "Squeeze", 1, 1], [1.6, "Lower", 1, 0], [0.4, "Reset", 0, 0]],
   crunch: [[1.4, "Crunch", 0, 1], [0.6, "Squeeze", 1, 1], [2, "Return", 1, 0], [0.4, "Reset", 0, 0]],
   str: [[2.6, "Ease in", 0.15, 1], [3, "Hold 30s, breathe", 1, 1], [2.6, "Relax", 1, 0.15]],
@@ -956,6 +957,17 @@ const EX = {
       arms: two(s => ({ h: ["w", 66, 40, -22 * s], hold: [0, 1, 0], palm: [0, 0, s], pole: { w: [-0.4, -0.4, -s] } })),
       legs: two(s => ({ f: ["pw", -39 - 41 * Math.cos(t), 41 * Math.sin(t), -9 * s], pole: { w: [0, -1, 0] }, toe: [-Math.sin(t), -Math.cos(t), 0] })),
       props: [bench(-40, 72, 49, -16, 16), { t: "line", a: { j: "fa", o: [9 * Math.sin(t) + 5 * Math.cos(t), 9 * Math.cos(t) - 5 * Math.sin(t), -6] }, b: { j: "fb", o: [9 * Math.sin(t) + 5 * Math.cos(t), 9 * Math.cos(t) - 5 * Math.sin(t), 6] }, w: 9, c: "pad" }, ...two(s => ({ t: "line", a: [66, 46, -22 * s], b: [66, 32, -22 * s], w: 3, c: "steel" })), { t: "line", a: [66, 45, -22], b: [66, 45, 22], w: 3, c: "iron" }, { t: "line", a: [10, 0, 0], b: [10, 43, 0], w: 6, c: "post", dz: -20 }] }; } },
+  lp: { name: "Leg press", cat: "Legs", target: "Quads and glutes", tp: "legp", cam: [6, 12], hl: ["th_a", "th_b", "glute"], arc: ["fa"],
+    cue: "Feet shoulder width, a little high on the plate, heels down. Lower until your knees are near 90°, before your hips lift off the pad. Press without locking your knees.",
+    pose: p => { const q = Math.SQRT1_2, P = [-24, 36], d = m(71, 90, p), at = (u, v, z) => [P[0] + (u - v) * q, P[1] + (u + v) * q, z];      // u: along the rails, v: up the foot plate, which is at d
+      const slab = (a, b, w, wide, c, f) => ({ t: "line", a, b, w, wide, c, face: [f * q, f * q, 0] }), L = (a, b, w, c) => ({ t: "line", a, b, w, c }), foot = at(130, -20, 0)[0];
+      return { yaw: 90, pel: [P[0], P[1], 0], lean: -48, head: [0, 0, 3],
+        arms: two(s => ({ h: ["w", P[0] - 5, P[1] + 5, 25 * s], hold: [1, 0, 0], palm: [0, -1, 0], pole: { w: [-0.8, -0.2, s] } })),
+        legs: two(s => ({ f: ["w", ...at(d - 8, 2, 12 * s)], pole: { w: [-q, q, 0.12 * s] }, toe: [-q, q, 0.12 * s], sole: { n: [-q, -q, 0], d: [-q, q, 0.12 * s] } })),
+        props: [slab(at(d, -14, 0), at(d, 34, 0), 5, 50, "steel", -1), ...two(s => L(at(30, -20, 30 * s), at(130, -20, 30 * s), 4, "steel")), ...two(s => L([foot, at(130, -20, 0)[1], 30 * s], [foot, 0, 30 * s], 5, "post")), ...two(s => L(at(30, -20, 30 * s), [at(30, -20, 0)[0], 0, 30 * s], 5, "post")),
+          ...two(s => L(at(d + 4, -10, 20 * s), at(d + 26, -14, 20 * s), 4, "iron")), ...two(s => L(at(d + 26, -14, 18 * s), at(d + 26, -14, 52 * s), 3.4, "steel")), ...two(s => ({ t: "plate", at: at(d + 26, -14, 42 * s), axis: [0, 0, 1], r: 18 })),
+          slab(at(-13, 4, 0), at(-13, 76, 0), 8, 34, "pad", 1), { t: "box", c3: [P[0] + 3, P[1] - 14, 0], sz: [17, 4, 17], col: "#25282e", dz: -30 }, L([P[0], 0, 0], [P[0], P[1] - 18, 0], 7, "post"),
+          ...two(s => L([P[0] - 12, P[1] + 5, 25 * s], [P[0] + 8, P[1] + 5, 25 * s], 3, "iron")), ...two(s => L([P[0] + 7, P[1] + 5, 25 * s], [P[0] + 7, P[1] - 14, 18 * s], 3, "iron"))] }; } },
   rl: { name: "Reverse lunge", cat: "Legs", target: "Quads and glutes", tp: "lunge", palms: "in", cam: [40, 6], hl: ["th_a", "glute"], arc: ["pel"],
     cue: "Step back, lower until both knees are near 90°, front knee over the ankle. Drive through the front heel.",
     pose: p => ({ yaw: 90, pel: [m(4, -26, p), m(95, 52, p), 0], lean: m(2, 8, p),
@@ -1098,9 +1110,9 @@ const SESS = {
     { t: "Warm-up", n: "Cuff band routine · light band", x: [["er", "2 × 12", 2, 30], ["ir", "2 × 12 each side", 2, 30], ["pa", "2 × 12", 2, 30], ["pup", "2 × 10", 2, 30]] },
     { t: "Main lifts", n: "Shoulder-friendly versions", x: [["ibp", "4 × 8–12", 4, 120, 1], ["fly", "3 × 12", 3, 75, 1], ["cgp", "3 sets · stop 2 reps short of failure", 3, 90, 0, "Bring back bodyweight dips at partial depth once overhead pressing is pain-free."], ["sp", "3 × 10", 3, 90, 1], ["lr", "3 × 15–20", 3, 60, 1], ["tpd", "3 × 12", 3, 60, 1]] },
     { t: "Cool-down", n: "Hold, don't bounce", x: [["dp", "2 × 30s", 2, 10], ["xb", "2 × 30s each side", 2, 10], ["sl", "2 × 30s each side", 2, 10]] }] },
-  legs: { name: "Leg day", sub: "Legs, core, ankle", min: 65, hero: "rdl", groups: [
+  legs: { name: "Leg day", sub: "Legs, core, ankle", min: 70, hero: "rdl", groups: [
     { t: "Ankle warm-up", n: "Injured side first", x: [["k2w", "2 × 10", 2, 20], ["ev", "2 × 15", 2, 20], ["bal", "2 × 30–45s", 2, 20], ["star", "2 rounds", 2, 20]] },
-    { t: "Main lifts", n: "About 45 minutes", x: [["rdl", "3 × 10", 3, 120, 1], ["lc", "4 × 10–12", 4, 75, 1], ["rl", "3 × 12 each leg", 3, 90, 1], ["scr", "3 × 15 each leg", 3, 45, 1, "Replaces regular calf raises while the ankle rebuilds."], ["ht", "3 × 15", 3, 90, 1], ["cc", "3 × 15", 3, 60, 1], ["pl", "2 × 60s", 2, 60]] },
+    { t: "Main lifts", n: "About 50 minutes", x: [["rdl", "3 × 10", 3, 120, 1], ["lp", "3 × 10–12", 3, 90, 1, "Start light, about 5 or 6 out of 10. The ankle follows your pain rule: 3/10 at most."], ["lc", "3 × 10–12", 3, 75, 1], ["rl", "3 × 12 each leg", 3, 90, 1], ["scr", "3 × 15 each leg", 3, 45, 1, "Replaces regular calf raises while the ankle rebuilds."], ["ht", "3 × 15", 3, 90, 1], ["cc", "3 × 15", 3, 60, 1], ["pl", "2 × 60s", 2, 60]] },
     { t: "Finisher", n: "Only once the ankle work is pain-free", x: [["hop", "3 × 10", 3, 60, 0, "Two-leg hops first if single-leg still feels shaky."]] }] },
   shoulder: { name: "Shoulder rehab", sub: "Full band routine for off days", min: 15, hero: "er", groups: [
     { t: "Band routine", n: "3 × 10 · 2s out, 1s hold, 3s back", x: [["er", "3 × 10", 3, 45], ["ir", "3 × 10 each side", 3, 45], ["pa", "3 × 10", 3, 45], ["d2", "3 × 10 each side", 3, 45], ["wy", "3 × 10", 3, 45], ["bp", "3 × 10", 3, 45], ["pup", "3 × 10", 3, 45]] }] },
@@ -2106,7 +2118,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=29"></script>
+<script type="module" src="fig3d.js?v=30"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
