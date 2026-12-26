@@ -437,7 +437,11 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
     let drop = 0;
     for (const [n, M] of [['a', 'Left'], ['b', 'Right']]) {
       const g = J.foot[n], toe = B[M + 'Foot'].userData.toe, L = LEN[M];
-      if (g.plant) {
+      if (g.sole) {      // flat on a tilted plate: the way a planted foot stands, turned to face the plate
+        const N = V(g.sole.n).normalize(), D = V(g.sole.d).normalize(), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(N, D), N, D));
+        const t = toe.clone().applyQuaternion(q), up = t.dot(N);      // V(g.at): the planned ankle, 8 above the sole
+        feet[n] = { ankle: V(g.at).addScaledVector(N, BALL_Y - 8 - up), q: q.clone().multiply(B[M + 'Foot'].userData.rw), toes: q.clone().multiply(B[M + 'ToeBase'].userData.rw) };
+      } else if (g.plant) {
         const heel = g.heel != null ? g.heel : Math.max(0, Math.min(1.1, (g.at[1] - 8) * 0.085));
         const yaw = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Rh, yAxis, Fh)), tilt = new THREE.Quaternion().setFromAxisAngle(Rh, heel);
         const flatToe = toe.clone().applyQuaternion(yaw), q = tilt.clone().multiply(yaw);
