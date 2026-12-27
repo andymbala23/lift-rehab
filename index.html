@@ -760,6 +760,8 @@ function at(ex, sec) {
 // ---- Props helpers ----
 const DB = (j, axis) => ({ t: "db", at: j, axis });
 const bench = (x0, x1, y, z0, z1) => ({ t: "box", c3: [(x0 + x1) / 2, y - 4, (z0 + z1) / 2], sz: [(x1 - x0) / 2, 4, (z1 - z0) / 2], col: "#25282e" });
+const floorY = () => window.Fig3D?.back ? window.Fig3D.back + 1 : 11;      // hip height when lying on the back
+const legs3 = () => window.Fig3D?.leg || { th: TH, sn: SN, an: ANK };                     // thigh, shin and ankle height of the athlete on screen
 const post = (x, z, h = 215, w = 6) => ({ t: "line", a: [x, 0, z], b: [x, h, z], w, c: "post" });
 const legsStand = two(s => ({ f: ["fl", s * 10, 1], pole: [0, 0, 1] }));
 
@@ -895,6 +897,32 @@ const EX = {
     pose: p => ({ yaw: 90, pel: [m(12, -10, p), m(92, 74, p), 0], lean: m(42, 72, p), hang: 1,
       arms: two(s => ({ h: ["w", 88, 102 + 5 * s, 0], hold: [0, 1, 0], palm: [0, 0, s], pole: { w: [0, m(-1, 0, p), -s] } })),
       legs: two(s => ({ f: ["w", 30, 8, -10 * s], pole: { w: [1, 0, 0] } })), props: [post(88, 0, 200, 4)] }) },
+  // Leg day stretches. Lying ones rest on this athlete's own back; side a is at -z when they face +x.
+  hms: { name: "Lying hamstring stretch", cat: "Stretch", target: "Hamstrings", tp: "str", cam: [24, 14], hl: ["th_a"], arc: ["fa"],
+    cue: "Lie on your back with a strap or towel round one foot. Keep that knee straight, or slightly soft, and bring the leg up until you feel it behind the thigh. Hips stay down.",
+    pose: p => { const Y = floorY(), g = legs3(), l = (g.th + g.sn) * 0.99, t = m(38, 82, p) * D, c = Math.cos(t), n = Math.sin(t); return { yaw: 90, lean: -90, pel: [0, Y, 0],
+      arms: two(s => ({ h: ["w", m(-8, -26, p), Y + m(32, 42, p), -7 * s], palm: [0, 0, s], pole: { w: [-0.3, -0.8, -s] } })),
+      legs: [{ f: ["w", l * c, Y + l * n, -9], pole: { w: [-n, c, 0] }, toe: [-n, c, 0] }, { f: ["w", 52, 8, 10], pole: { w: [0, 1, 0] } }],
+      props: two(s => ({ t: "line", a: { j: "ta", o: [3 * c, 3 * n, -4 * s] }, b: s > 0 ? "ha" : "hb", w: 2.4, c: "band", hold: true })) }; } },
+  hfs: { name: "Half-kneeling hip flexor stretch", cat: "Stretch", target: "Front of the hip and thigh", tp: "str", cam: [32, 8], hl: ["th_b"], arc: ["pel"],
+    cue: "One knee down on something soft. Tuck your tailbone, squeeze that side's glute, then shift forward until the front of the hip and thigh opens. Don't arch your back.",
+    pose: p => { const g = legs3(), x = m(-4, 15, p), K = [-6, 7.6], y = K[1] + Math.sqrt(g.th ** 2 - (x - K[0]) ** 2), k = ik([x, y, -9], [26, g.an, -10], g.th, g.sn, [1, 0.6, 0])[0], h = add(lrp([x, y, -9], k, 0.64), [0, 7.5, 0]);
+      return { yaw: 90, pel: [x, y, 0], lean: -3,
+        arms: two(s => ({ h: ["w", h[0] - 3 * s, h[1] + 1.5 - 1.5 * s, h[2] + 2 - 2 * s], flat: [0.1, -1, 0], dir: [1, 0, 0.35 * s], cup: 0.2, pole: { w: [-0.6, -0.3, -s] } })),
+        legs: [{ f: ["w", 26, 8, -10], pole: { w: [1, 0.6, 0] } }, { f: ["w", K[0] - g.sn, 10, 9], pole: { w: [0.4, -1, 0] }, toe: [-1, -0.15, 0] }],
+        props: [{ t: "box", c3: [K[0], 1.5, 9], sz: [11, 1.5, 9], col: "#25282e" }] }; } },
+  ffs: { name: "Figure-four stretch", cat: "Stretch", target: "Glutes and outer hip", tp: "str", cam: [40, 16], hl: ["glute", "th_a"], arc: [],
+    cue: "On your back, cross one ankle over the other knee. Hold behind the bottom thigh and draw it in until you feel it in the glute of the crossed leg. Ease off if the knee complains.",
+    pose: p => { const Y = floorY(), g = legs3(), t = m(98, 122, p) * D, T = [Math.cos(t), Math.sin(t), 0], N = [-T[1], T[0], 0], H = [0, Y, 9], q = (u, v, z) => add(add(H, mul(T, u)), add(mul(N, v), [0, 0, z])), S = [Math.cos(t - 100 * D), Math.sin(t - 100 * D), 0];      // T: up the bottom thigh, N: its front
+      return { yaw: 90, lean: -82, curl: 8, pel: [0, Y, 0],
+        arms: two(s => ({ h: ["w", ...q(25, -11, -5 * s)], flat: N, dir: [T[0] * 0.3, T[1] * 0.3, s], cup: 0.5, pole: { w: [-0.4, -0.5, -s] } })),
+        legs: [{ f: ["w", ...q(g.th * 0.82, 11, 7)], pole: { w: [0.2, 0.7, -1] }, toe: T }, { f: ["w", ...add(q(g.th, 0, 0), mul(S, g.sn))], pole: { w: T }, toe: T }] }; } },
+  cfs: { name: "Straight-leg calf stretch", cat: "Stretch", target: "Calf", tp: "str", cam: [-32, 8], hl: ["sn_b"], arc: [],
+    cue: "Hands on a wall, one leg back with the knee straight and the heel down, toes pointing at the wall. Lean in until you feel it in the calf.",
+    pose: p => { const g = legs3(), t = m(15, 31, p) * D, l = (g.th + g.sn) * 0.995; return { yaw: 90, pel: [-36 + l * Math.sin(t), g.an + l * Math.cos(t), 0], lean: m(8, 16, p),
+      arms: two(s => ({ h: ["w", 54, 132, -16 * s], flat: [1, 0, 0], dir: [0, 1, 0], pole: { w: [-0.2, -1, -0.4 * s] } })),
+      legs: [{ f: ["w", 8, 8, -9], pole: { w: [1, 0, 0] } }, { f: ["w", -36, 8, 9], heel: 0, pole: { w: [1, 0, 0] } }],
+      props: [{ t: "box", c3: [57, 90, 0], sz: [3, 90, 46], col: "#2c3036" }] }; } },
   // Push
   ibp: { name: "Incline DB press", cat: "Push", target: "Upper chest and front shoulders", tp: "press", palms: "in", cam: [42, 16], hl: ["pec_a", "pec_b"], arc: ["ha", "hb"],
     cue: "Elbows at about 45° from your body, not flared. Lower until the dumbbells reach chest level, then press up and slightly in.",
@@ -988,6 +1016,13 @@ const EX = {
       arms: two(s => ({ h: ["ch", s * 5, 14, 17], hold: { l: [0, 1, 0.2] }, palm: { l: [-s, 0, -0.8] }, pole: [s * 0.5, -0.8, 0.8] })),
       legs: two(s => ({ f: ["w", -46, 8, -9 * s], pole: { w: [0.2, -1, 0] }, toe: [-1, -0.2, 0] })),
       props: [{ t: "line", a: [88, 206, 0], b: { mid: ["ha", "hb"] }, w: 1.6, c: "cable" }, post(94, 0, 220)] }) },
+  rvc: { name: "Bench reverse crunch", cat: "Legs", target: "Abs", tp: "crunch", cam: [30, 12], hl: ["abs"], arc: ["ka"],
+    cue: "Lie on a flat bench with your hips near the end and your legs off it. Hold the sides. Bring your knees up and curl your hips toward your ribs, then lower slowly, only as far as your lower back stays flat.",
+    pose: p => { const top = 44, Y = top + floorY(), g = legs3(), q = Math.max(0, (p - 0.35) / 0.65), c = 17 * q, up = [0, 1, 2].reduce((n, k) => add(n, [Math.sin((-90 - k * c) * D) * SP / 3, Math.cos((-90 - k * c) * D) * SP / 3, 0]), [0, 0, 0]);      // the ribs stay put; the legs come up first, then the hips curl
+      const pel = sub([-50, Y + 4 * q, 0], up), t = m(6, 124, p) * D, k = t - m(72, 98, p) * D, T = [Math.cos(t), Math.sin(t), 0], S = [Math.cos(k), Math.sin(k), 0];
+      return { yaw: 90, lean: -90 - c, curl: c, pel, arms: two(s => ({ h: ["w", -14, top - 2, -14 * s], flat: [0, 0, s], dir: [0.75, -0.65, 0], cup: 0.8, pole: { w: [-0.2, 0.7, -s] } })),
+        legs: two(s => ({ f: ["w", ...add(add(pel, [0, 0, -7 * s]), add(mul(T, g.th), mul(S, g.sn)))], pole: { w: [-T[1], T[0], 0] }, toe: [T[0] + S[0] * 0.4, T[1] + S[1] * 0.4, 0] })),
+        props: [bench(-92, 8, top, -14, 14), ...[-76, -8].map(x => ({ t: "line", a: [x, 0, 0], b: [x, top - 6, 0], w: 6, c: "post", dz: -20 }))] }; } },
   pl: { name: "Plank", cat: "Legs", target: "Core", tp: "hold", cam: [30, 14], hl: ["abs"], arc: [],
     cue: "Forearms under your shoulders, body in one line from head to heels. Squeeze glutes, breathe.",
     pose: p => { const C = [46, 31 + p * 1.2, 0], Fo = [-86, 17], kk = 0.6;
@@ -1110,10 +1145,11 @@ const SESS = {
     { t: "Warm-up", n: "Cuff band routine · light band", x: [["er", "2 × 12", 2, 30], ["ir", "2 × 12 each side", 2, 30], ["pa", "2 × 12", 2, 30], ["pup", "2 × 10", 2, 30]] },
     { t: "Main lifts", n: "Shoulder-friendly versions", x: [["ibp", "4 × 8–12", 4, 120, 1], ["fly", "3 × 12", 3, 75, 1], ["cgp", "3 sets · stop 2 reps short of failure", 3, 90, 0, "Bring back bodyweight dips at partial depth once overhead pressing is pain-free."], ["sp", "3 × 10", 3, 90, 1], ["lr", "3 × 15–20", 3, 60, 1], ["tpd", "3 × 12", 3, 60, 1]] },
     { t: "Cool-down", n: "Hold, don't bounce", x: [["dp", "2 × 30s", 2, 10], ["xb", "2 × 30s each side", 2, 10], ["sl", "2 × 30s each side", 2, 10]] }] },
-  legs: { name: "Leg day", sub: "Legs, core, ankle", min: 70, hero: "rdl", groups: [
+  legs: { name: "Leg day", sub: "Legs, core, ankle", min: 80, hero: "rdl", groups: [
     { t: "Ankle warm-up", n: "Injured side first", x: [["k2w", "2 × 10", 2, 20], ["ev", "2 × 15", 2, 20], ["bal", "2 × 30–45s", 2, 20], ["star", "2 rounds", 2, 20]] },
-    { t: "Main lifts", n: "About 50 minutes", x: [["rdl", "3 × 10", 3, 120, 1], ["lp", "3 × 10–12", 3, 90, 1, "Start light, about 5 or 6 out of 10. The ankle follows your pain rule: 3/10 at most."], ["lc", "3 × 10–12", 3, 75, 1], ["rl", "3 × 12 each leg", 3, 90, 1], ["scr", "3 × 15 each leg", 3, 45, 1, "Replaces regular calf raises while the ankle rebuilds."], ["ht", "3 × 15", 3, 90, 1], ["cc", "3 × 15", 3, 60, 1], ["pl", "2 × 60s", 2, 60]] },
-    { t: "Finisher", n: "Only once the ankle work is pain-free", x: [["hop", "3 × 10", 3, 60, 0, "Two-leg hops first if single-leg still feels shaky."]] }] },
+    { t: "Main lifts", n: "About 50 minutes", x: [["rdl", "3 × 10", 3, 120, 1], ["lp", "3 × 10–12", 3, 90, 1, "Start light, about 5 or 6 out of 10. The ankle follows your pain rule: 3/10 at most."], ["lc", "3 × 10–12", 3, 75, 1], ["rl", "3 × 12 each leg", 3, 90, 1], ["scr", "3 × 15 each leg", 3, 45, 1, "Replaces regular calf raises while the ankle rebuilds."], ["ht", "3 × 15", 3, 90, 1], ["rvc", "3 × 12", 3, 60], ["pl", "2 × 60s", 2, 60]] },
+    { t: "Finisher", n: "Only once the ankle work is pain-free", x: [["hop", "3 × 10", 3, 60, 0, "Two-leg hops first if single-leg still feels shaky."]] },
+    { t: "Cool-down", n: "Hold, don't bounce", x: [["hms", "2 × 30s each side", 2, 10], ["hfs", "2 × 30s each side", 2, 10], ["ffs", "2 × 30s each side", 2, 10], ["cfs", "2 × 30s each side", 2, 10]] }] },
   shoulder: { name: "Shoulder rehab", sub: "Full band routine for off days", min: 15, hero: "er", groups: [
     { t: "Band routine", n: "3 × 10 · 2s out, 1s hold, 3s back", x: [["er", "3 × 10", 3, 45], ["ir", "3 × 10 each side", 3, 45], ["pa", "3 × 10", 3, 45], ["d2", "3 × 10 each side", 3, 45], ["wy", "3 × 10", 3, 45], ["bp", "3 × 10", 3, 45], ["pup", "3 × 10", 3, 45]] }] },
   ankle: { name: "Ankle rehab", sub: "Strength, balance and hops", min: 20, hero: "bal", groups: [
@@ -2132,7 +2168,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=32"></script>
+<script type="module" src="fig3d.js?v=33"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.

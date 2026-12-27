@@ -225,7 +225,7 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
       if (Math.abs(v.x) < 12) behind.push(up.z * v.y / up.y - v.z);
     }
     const back = behind.sort((a, b) => b - a)[Math.floor(behind.length * 0.02)];
-    window.Fig3D = { pose, render, tall, back };
+    window.Fig3D = { pose, render, tall, back, leg: { th: LEN.Left.th, sn: LEN.Left.sn, an: BALL_Y - B.LeftFoot.userData.toe.y } };
     dispatchEvent(new Event('fig3d-ready'));
   };
   const loader = new GLTFLoader(), standard = () => loader.load(new URL('./athlete.glb', import.meta.url).href, g => setup(g, false), undefined, () => { /* model failed to load: the canvas mannequin stays */ });
