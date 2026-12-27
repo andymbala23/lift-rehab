@@ -744,6 +744,9 @@ const T = {
   bal: [[1.5, "Hold 30–45s", 0.5, 1], [3, "Hold 30–45s", 1, 0], [1.5, "Hold 30–45s", 0, 0.5]],
   reach: [[2, "Reach · 2s", 0, 1], [0.5, "Tap", 1, 1], [2, "Return · 2s", 1, 0], [0.5, "Reset", 0, 0]],
   hop: [[0.3, "Hop", 0, 1, "up"], [0.3, "Land", 1, 0, "down"], [0.9, "Stick the landing", 0, 0]],
+  swing: [[0.9, "Swing forward", 0, 1], [1, "Swing back", 1, 0]],
+  sweep: [[1.8, "Hinge and sweep", 0, 1], [0.8, "Feel the stretch", 1, 1], [1.4, "Stand tall", 1, 0], [0.4, "Reset", 0, 0]],
+  squat: [[2, "Sit down · 2s", 0, 1], [0.6, "Pause", 1, 1], [1.3, "Stand up", 1, 0], [0.4, "Reset", 0, 0]],
   k2w: [[2, "Drive knee", 0, 1], [2, "Hold", 1, 1], [2, "Back", 1, 0], [0.6, "Reset", 0, 0]],
   calf: [[1.2, "Rise", 0, 1], [0.8, "Hold", 1, 1], [2.5, "Lower slowly", 1, 0], [0.5, "Reset", 0, 0]]
 };
@@ -897,6 +900,23 @@ const EX = {
     pose: p => ({ yaw: 90, pel: [m(12, -10, p), m(92, 74, p), 0], lean: m(42, 72, p), hang: 1,
       arms: two(s => ({ h: ["w", 88, 102 + 5 * s, 0], hold: [0, 1, 0], palm: [0, 0, s], pole: { w: [0, m(-1, 0, p), -s] } })),
       legs: two(s => ({ f: ["w", 30, 8, -10 * s], pole: { w: [1, 0, 0] } })), props: [post(88, 0, 200, 4)] }) },
+  // Moving stretches before leg day. Side a is at -z when they face +x.
+  lsw: { name: "Leg swings", cat: "Stretch", target: "Hamstrings and front of the hip", tp: "swing", cam: [150, 8], hl: ["th_a"], arc: ["fa"],
+    cue: "Hold something steady. Swing one leg forward and back with your back tall. Start small and let each swing go a little higher. Don't force it.",
+    pose: p => { const g = legs3(), l = g.th + g.sn, y = g.an + l * 0.985, t = m(-30, 58, p) * D, q = l * (0.9 + 0.08 * Math.min(1, Math.abs(t) / 0.7)); return { yaw: 90, pel: [0, y, 0], lean: m(7, -4, p),
+      arms: [{ h: ["shw", m(16, -8, p), -52, -12], pole: { w: [-1, 0, -0.3] } }, { h: ["w", 14, 108, 42], hold: [0, 1, 0], palm: [0, 0, 1], pole: { w: [-0.4, -1, 0.3] } }],
+      legs: [{ f: ["w", q * Math.sin(t), y - q * Math.cos(t), -10], pole: { w: [Math.cos(t), Math.sin(t), 0] }, toe: [Math.cos(t - 0.15), Math.sin(t - 0.15), 0] }, { f: ["w", 0, 8, 9], pole: { w: [1, 0, 0] } }],
+      props: [post(14, 45, 170, 4)] }; } },
+  hsw: { name: "Hamstring sweep", cat: "Stretch", target: "Hamstrings", tp: "sweep", cam: [148, 8], hl: ["th_a", "sn_a"], arc: ["ha"],
+    cue: "One heel forward, toes up, that knee straight. Push your hips back with a flat back and sweep your hands down past your shin, then stand up tall. Switch legs each rep.",
+    pose: p => { const g = legs3(), l = (g.th + g.sn) * 0.99, X = 36, x = m(10, -14, p); return { yaw: 90, pel: [x, g.an + 8 + Math.sqrt(l * l - (X - x) ** 2), 0], lean: m(3, 60, p),
+      arms: two(s => ({ h: ["shw", m(-6, 10, p) + 14 * Math.sin(p * Math.PI), m(-54, -54, p), m(-10 * s, 17 * s - 9 - 10 * s, p)], palm: [0, 0, s], pole: { w: [-1, 0, -s * 0.3] } })),
+      legs: [{ f: ["w", X, 12, -9], heel: -0.45, air: 7.4, pole: { w: [1, 0.3, 0] } }, { f: ["w", -2, 8, 9], pole: { w: [1, 0, 0] } }] }; } },
+  bsq: { name: "Bodyweight squat", cat: "Legs", target: "Hips, glutes and quads", tp: "squat", cam: [36, 8], hl: ["th_a", "th_b", "glute"], arc: ["pel"],
+    cue: "Feet shoulder width, heels down. Sit between your hips and reach your arms forward for balance. Go only as deep as your ankle and heels allow, a little deeper each rep.",
+    pose: p => { const g = legs3(), a = m(4, 88, p) * D; return { yaw: 90, pel: [m(2, -25, p), g.an + m((g.th + g.sn) * 0.985, g.sn * 0.98, p), 0], lean: m(3, 40, p),
+      arms: two(s => ({ h: ["shw", 53 * Math.sin(a), -53 * Math.cos(a), -5 * s], palm: [0, 0, s], pole: { w: [-0.2, -1, -0.4 * s] } })),
+      legs: two(s => ({ f: ["w", 4, 8, -14 * s], pole: { w: [1, 0, -0.35 * s] } })) }; } },
   // Leg day stretches. Lying ones rest on this athlete's own back; side a is at -z when they face +x.
   hms: { name: "Lying hamstring stretch", cat: "Stretch", target: "Hamstrings", tp: "str", cam: [24, 14], hl: ["th_a"], arc: ["fa"],
     cue: "Lie on your back with a strap or towel round one foot. Keep that knee straight, or slightly soft, and bring the leg up until you feel it behind the thigh. Hips stay down.",
@@ -1145,7 +1165,8 @@ const SESS = {
     { t: "Warm-up", n: "Cuff band routine · light band", x: [["er", "2 × 12", 2, 30], ["ir", "2 × 12 each side", 2, 30], ["pa", "2 × 12", 2, 30], ["pup", "2 × 10", 2, 30]] },
     { t: "Main lifts", n: "Shoulder-friendly versions", x: [["ibp", "4 × 8–12", 4, 120, 1], ["fly", "3 × 12", 3, 75, 1], ["cgp", "3 sets · stop 2 reps short of failure", 3, 90, 0, "Bring back bodyweight dips at partial depth once overhead pressing is pain-free."], ["sp", "3 × 10", 3, 90, 1], ["lr", "3 × 15–20", 3, 60, 1], ["tpd", "3 × 12", 3, 60, 1]] },
     { t: "Cool-down", n: "Hold, don't bounce", x: [["dp", "2 × 30s", 2, 10], ["xb", "2 × 30s each side", 2, 10], ["sl", "2 × 30s each side", 2, 10]] }] },
-  legs: { name: "Leg day", sub: "Legs, core, ankle", min: 80, hero: "rdl", groups: [
+  legs: { name: "Leg day", sub: "Legs, core, ankle", min: 85, hero: "rdl", groups: [
+    { t: "Moving stretches", n: "Before you lift · about 5 minutes", x: [["lsw", "1 × 12 each leg", 1, 15], ["hsw", "2 × 8 each leg", 2, 15], ["bsq", "1 × 10", 1, 15]] },
     { t: "Ankle warm-up", n: "Injured side first", x: [["k2w", "2 × 10", 2, 20], ["ev", "2 × 15", 2, 20], ["bal", "2 × 30–45s", 2, 20], ["star", "2 rounds", 2, 20]] },
     { t: "Main lifts", n: "About 50 minutes", x: [["rdl", "3 × 10", 3, 120, 1], ["lp", "3 × 10–12", 3, 90, 1, "Start light, about 5 or 6 out of 10. The ankle follows your pain rule: 3/10 at most."], ["lc", "3 × 10–12", 3, 75, 1], ["rl", "3 × 12 each leg", 3, 90, 1], ["scr", "3 × 15 each leg", 3, 45, 1, "Replaces regular calf raises while the ankle rebuilds."], ["ht", "3 × 15", 3, 90, 1], ["rvc", "3 × 12", 3, 60], ["pl", "2 × 60s", 2, 60]] },
     { t: "Finisher", n: "Only once the ankle work is pain-free", x: [["hop", "3 × 10", 3, 60, 0, "Two-leg hops first if single-leg still feels shaky."]] },
@@ -2168,7 +2189,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=33"></script>
+<script type="module" src="fig3d.js?v=34"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
