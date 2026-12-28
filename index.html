@@ -207,7 +207,9 @@ main{padding-block:24px 48px;display:flex;flex-direction:column;gap:34px}
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;background:var(--ink);color:var(--bg);padding:13px 18px;font-weight:700;transition:.2s;pointer-events:none;z-index:9;width:max-content;max-width:calc(100% - 32px)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--studio);color:#fff;padding-bottom:env(safe-area-inset-bottom)}
+/* A short page on an iPhone Home Screen app leaves the bar too high: keep every page a little taller than the screen */
+@media (display-mode:standalone){html{min-height:calc(100vh + env(safe-area-inset-top,0px) + 1px)}}
+.tabs{box-shadow:0 90px 0 var(--studio);position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--studio);color:#fff;padding-bottom:env(safe-area-inset-bottom)}
 .tabs .wrap{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:62px}
 .tabs a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#b5b5b5;font-size:13px;font-weight:700}
 .tabs a svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:square;stroke-linejoin:miter}
@@ -497,9 +499,9 @@ function body3d(J, ex) {
     switch (kind) {
       case "fwd": return J.F;                            // overhead band work
       case "in": return inn;                             // neutral grip
-      case "back": return mul(J.F, -1);                  // deadlift
       case "side": return add(J.F, inn);                 // raises: in at the bottom, forward with thumbs up at the top
       case "up": return crs(mul(J.R, -1), u);            // curls: turns with the forearm
+      case "back":                                       // deadlift: overhand, judged from the arm so it holds when she is bent right over
       case "down": return crs(J.R, u);                   // pushdowns, pull-aparts
       case "rot": return mul(crs(J.U, u), -s);           // rotations with the elbow at the side
     }
@@ -775,6 +777,31 @@ function at(ex, sec) {
 const DB = (j, axis) => ({ t: "db", at: j, axis });
 const bench = (x0, x1, y, z0, z1) => ({ t: "box", c3: [(x0 + x1) / 2, y - 4, (z0 + z1) / 2], sz: [(x1 - x0) / 2, 4, (z1 - z0) / 2], col: "#25282e" });
 const floorY = () => window.Fig3D?.back ? window.Fig3D.back + 1 : 11;      // hip height when lying on the back
+// Where a bar has to be so it slides along the legs without going in. ax 0: how far forward, for a bar in front of the legs. ax 1: how high, for a bar on the lap.
+// hip(p), foot, bend: where the legs are; other(p): the bar's place along the other axis; least(p): never closer than this.
+// Worked out once per athlete for the whole rep.
+const barPath = ({ ax, hip, foot, bend, other, least }) => { let of = 0, tab = null; const N = 24, R = 2.6, W = ax ? 2 : 3;
+  const need = (q, by) => {
+    const g = legs3(), fr = of?.front || [Array(12).fill(8), Array(12).fill(6)], h = hip(q), a = [foot, g.an], mx = (g.th + g.sn) * 0.998, dx = a[0] - h[0], hy = Math.min(h[1], a[1] + Math.sqrt(mx * mx - dx * dx));
+    const k = ik([h[0], hy, 0], [a[0], a[1], 0], g.th, g.sn, bend)[0]; let x = -99;
+    [[[h[0], hy], k], [k, a]].forEach(([s, e], w) => { const l = Math.hypot(e[0] - s[0], e[1] - s[1]), nx = -(e[1] - s[1]) / l, ny = (e[0] - s[0]) / l;
+      for (let j = 0; j <= 48; j++) { const u = j / 48, z = Math.max(0, Math.min(11, u * 12 - 0.5)), c = Math.floor(z), f = m(fr[w][c], fr[w][Math.min(11, c + 1)], z - c), at = [s[0] + (e[0] - s[0]) * u + nx * f, s[1] + (e[1] - s[1]) * u + ny * f], d = at[1 - ax] - by; if (Math.abs(d) < R) x = Math.max(x, at[ax] + Math.sqrt(R * R - d * d)); } });
+    return Math.max(least(q), x - ax * 2.6); };      // a lap gives way a little
+  const soft = v => { const pick = (a, i) => a[Math.max(0, Math.min(N, i))], win = i => Array.from({ length: 2 * W + 1 }, (_, j) => i + j - W), big = v.map((_, i) => Math.max(...win(i).map(j => pick(v, j)))); return v.map((_, i) => win(i).reduce((t, j) => t + pick(big, j), 0) / (2 * W + 1)); };
+  return p => {
+    if (!tab || of !== window.Fig3D) {
+      of = window.Fig3D; const P = Array.from({ length: N + 1 }, (_, i) => i / N); tab = soft(P.map(q => need(q, other(q, least(q)))));
+      if (!ax) for (let k = 0; k < 3; k++) tab = soft(P.map((q, i) => need(q, other(q, tab[i]))));      // the bar's height follows from how far forward it is
+    }
+    const z = Math.max(0, Math.min(1, p)) * N, i = Math.min(N - 1, Math.floor(z)); return m(tab[i], tab[i + 1], z - i); }; };
+const rdlX = barPath({ ax: 0, hip: p => [m(0, -22, p), m(94, 80, p)], foot: 8, bend: [1, 0, 0], other: (p, x) => rdlY(p, x), least: p => m(12, 14, p) });
+// Height of the deadlift bar when it's x in front: where nearly straight arms reach. Goes by the shoulders and arms of the athlete on screen.
+const rdlAt = p => ({ yaw: 90, pel: [m(0, -22, p), m(94, 80, p), 0], lean: m(4, 68, p), legs: two(s => ({ f: ["w", 8, 8, -11 * s], pole: { w: [1, 0, 0] } })) });
+const rdlS = (() => { let of = 0, tab = null; const N = 24; return p => {
+  if (!tab || of !== window.Fig3D) { of = window.Fig3D; tab = Array.from({ length: N + 1 }, (_, i) => { const o = rdlAt(i / N), S = solve(o).sha, J = solve({ ...o, arms: two(s => ({ h: ["w", 18, S[1] - 58, -21 * s], hold: [0, 0, 1], pin: true, pole: { w: [-1, 0, 0] } })) }); if (of) body3d(J, EX.rdl); return J.sha; }); }
+  const z = Math.max(0, Math.min(1, p)) * N, i = Math.min(N - 1, Math.floor(z)); return lrp(tab[i], tab[i + 1], z - i); }; })();
+const rdlY = (p, x) => { const S = rdlS(p), L = (window.Fig3D?.arm || UA + FA) * 0.945; return S[1] - Math.sqrt(Math.max(400, L * L - (x - S[0]) ** 2 - (21 - Math.abs(S[2])) ** 2)); };
+const htY = barPath({ ax: 1, hip: p => [m(2, 10, p), m(22, 58, p)], foot: 44, bend: [1, 1, 0], other: p => m(6, 14, p), least: p => m(22, 58, p) + 13 + 2.8 * p ** 4 });
 const legs3 = () => window.Fig3D?.leg || { th: TH, sn: SN, an: ANK };                     // thigh, shin and ankle height of the athlete on screen
 const post = (x, z, h = 215, w = 6) => ({ t: "line", a: [x, 0, z], b: [x, h, z], w, c: "post" });
 const legsStand = two(s => ({ f: ["fl", s * 10, 1], pole: [0, 0, 1] }));
@@ -1005,11 +1032,10 @@ const EX = {
   // Legs
   rdl: { name: "Romanian deadlift", cat: "Legs", target: "Hamstrings and glutes", tp: "hinge", palms: "back", cam: [40, 6], hl: ["th_a", "th_b", "glute"], arc: ["pel"],
     cue: "Soft knees, push your hips back and keep the bar close to your legs. Stop at mid-shin with a flat back.",
-    pose: p => ({ yaw: 90, pel: [m(0, -22, p), m(94, 80, p), 0], lean: m(4, 68, p),
-      arms: two(s => ({ h: ["w", m(17, 19, p), m(86, 39, p) + 8 * Math.sin(p * Math.PI), -21 * s], loose: true, pole: { w: [-1, 0, 0] } })),
-      legs: two(s => ({ f: ["w", 8, 8, -11 * s], pole: { w: [1, 0, 0] } })),
+    pose: p => { const X = rdlX(p), Y = rdlY(p, X); return { ...rdlAt(p),
+      arms: two(s => ({ h: ["w", X, Y, -21 * s], pin: true, pole: { w: [-1, 0, 0] } })),
       props: [{ t: "line", a: { j: "ha", o: [0, 0, -34] }, b: { j: "hb", o: [0, 0, 34] }, w: 3.4, c: "steel", hold: true },
-        { t: "plate", at: { j: "ha", o: [0, 0, -28] }, axis: [0, 0, 1], r: 20 }, { t: "plate", at: { j: "hb", o: [0, 0, 28] }, axis: [0, 0, 1], r: 20 }] }) },
+        { t: "plate", at: { j: "ha", o: [0, 0, -28] }, axis: [0, 0, 1], r: 20 }, { t: "plate", at: { j: "hb", o: [0, 0, 28] }, axis: [0, 0, 1], r: 20 }] }; } },
   lc: { name: "Lying leg curl", cat: "Legs", target: "Hamstrings", tp: "curl", cam: [30, 16], hl: ["th_a", "th_b"], arc: ["fa"],
     cue: "Hips pressed into the pad. Curl your heels toward your glutes, lower for two seconds.",
     pose: p => { const t = m(4, 112, p) * D; return { yaw: 90, lean: 90, pel: [-6, 62, 0],
@@ -1035,12 +1061,12 @@ const EX = {
       props: [DB("ha", [1, 0, 0]), DB("hb", [1, 0, 0])] }) },
   ht: { name: "Hip thrust", cat: "Legs", target: "Glutes", tp: "thrust", palms: "back", cam: [40, 14], hl: ["glute", "th_a", "th_b"], arc: ["pel"],
     cue: "Upper back on the bench, chin tucked. Drive your hips up until your torso is level, squeeze for a second.",
-    pose: p => ({ yaw: 90, pel: [m(2, 10, p), m(22, 58, p), 0], chest: [-42, m(50, 57, p), 0],
-      arms: two(s => ({ h: ["pw", 4, 17, -25 * s], pin: true, hold: [0, 0, 1], pole: { w: [-1, 0.3, -s] } })),
+    pose: p => { const Y = htY(p) - m(22, 58, p); return { yaw: 90, pel: [m(2, 10, p), m(22, 58, p), 0], chest: [-42, m(50, 57, p), 0],
+      arms: two(s => ({ h: ["pw", 4, Y, -25 * s], pin: true, hold: [0, 0, 1], pole: { w: [-1, 0.3, -s] } })),
       legs: two(s => ({ f: ["w", 44, 8, -14 * s], pole: { w: [1, 1, 0] } })),
-      head: [0, 0, 5], props: [{ t: "line", a: { j: "pel", o: [4, 17, -52] }, b: { j: "pel", o: [4, 17, 52] }, w: 3.4, c: "steel" },
-        { t: "plate", at: { j: "pel", o: [4, 17, -42] }, axis: [0, 0, 1], r: 19 }, { t: "plate", at: { j: "pel", o: [4, 17, 42] }, axis: [0, 0, 1], r: 19 },
-        { t: "box", c3: [-66, 21, 0], sz: [22, 21, 40], col: "#25282e", dz: -40 }] }) },
+      head: [0, 0, 5], props: [{ t: "line", a: { j: "pel", o: [4, Y, -52] }, b: { j: "pel", o: [4, Y, 52] }, w: 3.4, c: "steel" },
+        { t: "plate", at: { j: "pel", o: [4, Y, -42] }, axis: [0, 0, 1], r: 19 }, { t: "plate", at: { j: "pel", o: [4, Y, 42] }, axis: [0, 0, 1], r: 19 },
+        { t: "box", c3: [-66, 21, 0], sz: [22, 21, 40], col: "#25282e", dz: -40 }] }; } },
   cc: { name: "Cable crunch", cat: "Legs", target: "Abs", tp: "crunch", palms: "in", cam: [40, 8], hl: ["abs"], arc: ["head"],
     cue: "Kneel, rope beside your head. Curl your ribs toward your hips; the hips stay still.",
     pose: p => ({ yaw: 90, pel: [-4, 45, 0], lean: m(8, 52, p), curl: m(4, 32, p),
@@ -1156,7 +1182,7 @@ const MOVES = {
 EASE.even = x => x;
 Object.entries(MOVES).forEach(([id, e]) => { e.id = id; });
 
-return { EX, MOVES, T, at, fit, draw, solve, cycle, camera };
+return { EX, MOVES, T, at, fit, draw, solve, cycle, camera, body3d };
 })();
 if (typeof module !== "undefined") module.exports = FIG;
 
@@ -1276,20 +1302,28 @@ const posterHtml = q => `<span class="po"><b class="wtd">Wanted</b><span class="
 // The picture is taken once with the athlete you're using, then kept on this phone next to the art pack.
 const pics = {};
 function snap(id) {
-  const e = EX[id], W = 784, H = 700, yaw = e.cam[0], pitch = Math.min(e.cam[1], 16), t = 0.75, J = FIG.solve(e.pose(t, 0)), cam = FIG.camera(yaw, pitch), P = ["ha", "hb", "ea", "eb", "ka", "kb", "fa", "fb", "ta", "tb", "pel", "head", "sha", "shb"].filter(k => J[k]).map(k => cam.p(J[k])), X = P.map(q => q[0]), Y = P.map(q => q[1]), hd = cam.p(J.head);
-  const x0 = Math.min(...X) - 17, x1 = Math.max(...X) + 17, y0 = Math.min(Math.min(...Y) - 14, hd[1] - 27), y1 = Math.max(...Y) + 9, c = document.createElement("canvas"); c.width = W; c.height = H;
-  const f = fit(e, yaw, pitch, W, H, 6), k = cam.p(f.c); f.s = Math.min(W / (x1 - x0), H / (y1 - y0)); f.ox = W / 2 - ((x0 + x1) / 2 - k[0]) * f.s; f.oy = H / 2 - ((y0 + y1) / 2 - k[1]) * f.s;
-  draw(c.getContext("2d"), e, t, 0, { W, H, f, yaw, pitch, dpr: 1, arc: false, muscle: false, floor: false }); return c.toDataURL("image/webp", 0.9);
+  const e = EX[id], W = 784, H = 700, yaw = e.cam[0], pitch = Math.min(e.cam[1], 16), t = 0.75, J = FIG.solve(e.pose(t, 0)); if (window.Fig3D) FIG.body3d(J, e);
+  const cam = FIG.camera(yaw, pitch), P = ["ha", "hb", "ea", "eb", "ka", "kb", "fa", "fb", "ta", "tb", "pel", "head", "sha", "shb"].filter(k => J[k]).map(k => cam.p(J[k])), nk = J.head.map((v, i) => v - J.ch[i]), nl = Math.hypot(...nk), hair = cam.p(J.ch.map((v, i) => v + nk[i] / nl * ((window.Fig3D?.tall || 0) + 20))), X = [...P, hair].map(q => q[0]), Y = P.map(q => q[1]), hd = cam.p(J.head);
+  let x0 = Math.min(...X) - 17, x1 = Math.max(...X) + 17, y0 = Math.min(Math.min(...Y) - 14, hd[1] - 27, hair[1] - 6), y1 = Math.max(...Y) + 9;
+  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true }), f = fit(e, yaw, pitch, W, H, 6), k = cam.p(f.c); c.width = W; c.height = H;
+  const cut = (...a) => { const d = g.getImageData(...a).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) return true; return false; };
+  for (let n = 0; n < 9; n++) {      // zoom out until nothing touches an edge: big hair reaches further than any joint (posts may run off the bottom)
+    f.s = Math.min(W / (x1 - x0), H / (y1 - y0)); f.ox = W / 2 - ((x0 + x1) / 2 - k[0]) * f.s; f.oy = H / 2 - ((y0 + y1) / 2 - k[1]) * f.s;
+    g.clearRect(0, 0, W, H); draw(g, e, t, 0, { W, H, f, yaw, pitch, dpr: 1, arc: false, muscle: false, floor: false });
+    const top = cut(0, 0, W, 14), low = n < 2 && cut(0, H - 3, W, 3), left = cut(0, 0, 3, H), right = cut(W - 3, 0, 3, H); if (!top && !low && !left && !right) break;
+    if (top) y0 -= 7; if (low) y1 += 5; if (left) x0 -= 7; if (right) x1 += 7;
+  }
+  return c.toDataURL("image/webp", 0.9);
 }
 function paintPics(root) {
   root.querySelectorAll("[data-pic]").forEach(el => {
     const w = el.dataset.pic, x = el.dataset.px, k = w === "next" ? "next:" + x : w;
     const put = u => { if (el.isConnected && !el.querySelector("img")) el.innerHTML = `<img src="${u}" alt="">`; };
     if (pics[k]) { put(pics[k]); return; }
-    (w === "next" ? Promise.resolve() : artDb(s => s.get("p:" + w)).catch(() => {})).then(u => {
+    (w === "next" ? Promise.resolve() : artDb(s => s.get("p2:" + w)).catch(() => {})).then(u => {
       if (u) { pics[k] = u; put(u); return; }
       if (!window.Fig3D) return;      // drawn as soon as the athlete has loaded
-      pics[k] = snap(x); put(pics[k]); if (w !== "next") artDb(s => s.put(pics[k], "p:" + w)).catch(() => {});
+      pics[k] = snap(x); put(pics[k]); if (w !== "next") artDb(s => { s.delete("p:" + w); return s.put(pics[k], "p2:" + w); }).catch(() => {});
     }).catch(() => {});
   });
 }
@@ -2103,7 +2137,7 @@ function dlgClick(t) {
   if (sc && t.dataset.v !== undefined) { const k = sc.dataset.k, v = +t.dataset.v; D[k] = D[k] === v ? null : v; sc.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", D[k] === +b.dataset.v)); return; }
   const a = t.dataset.dl; if (!a) return;
   if (a === "pin") { $("dlg").close(); location.hash = "#wall"; return; }
-  if (a === "again") { const w = D.w, el = $("dlg").querySelector("[data-pic]"); if (!window.Fig3D) { toast("The athlete is still loading"); return; } delete pics[w]; artDb(s => s.delete("p:" + w)).catch(() => {}).then(() => { el.innerHTML = ""; paintPics($("dlg")); render(); }); return; }
+  if (a === "again") { const w = D.w, el = $("dlg").querySelector("[data-pic]"); if (!window.Fig3D) { toast("The athlete is still loading"); return; } delete pics[w]; artDb(s => s.delete("p2:" + w)).catch(() => {}).then(() => { el.innerHTML = ""; paintPics($("dlg")); render(); }); return; }
   if (a === "take") { takeImport(); return; }
   if (a === "chk") { openImport($("cpt").value); return; }
   if (a === "hid") { openImport(D.text, true); return; }
@@ -2298,7 +2332,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=35"></script>
+<script type="module" src="fig3d.js?v=36"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
