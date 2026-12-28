@@ -225,7 +225,27 @@ vec3 fCurlN(vec3 nrm, vec3 p, int i, float k) {
       if (Math.abs(v.x) < 12) behind.push(up.z * v.y / up.y - v.z);
     }
     const back = behind.sort((a, b) => b - a)[Math.floor(behind.length * 0.02)];
-    window.Fig3D = { pose, render, tall, back, leg: { th: LEN.Left.th, sn: LEN.Left.sn, an: BALL_Y - B.LeftFoot.userData.toe.y } };
+    // How far the front of the legs (muscle, boots, trousers) stands out from the bone, in 12 steps from hip to knee and from knee to ankle, so a bar can slide along it.
+    // Goes over the whole surface, not just its corner points: some models have large flat pieces.
+    const front = [Array(12).fill(0), Array(12).fill(0)], ix = mesh.geometry.index, nI = ix ? ix.count : P.count, at = i => ix ? ix.getX(i) : i;
+    for (const M of ['Left', 'Right']) {
+      const segs = [['UpLeg', 'Leg'], ['Leg', 'Foot']].map(([n, m]) => { const a = wp(B[M + n]), d = wp(B[M + m]).sub(a), l = d.length(), f = new THREE.Vector3(0, 0, 1); d.divideScalar(l); f.addScaledVector(d, -f.dot(d)).normalize(); return { a, d, l, f }; });
+      const pt = Array(P.count).fill(undefined), mid = wp(B.Hips).x, sg = Math.sign(segs[0].a.x - mid), get = i => { if (pt[i] !== undefined) return pt[i];
+        let k = 0; for (let j = 1; j < 4; j++) if (W.getComponent(i, j) > W.getComponent(i, k)) k = j;
+        const b = mesh.skeleton.bones[I.getComponent(i, k)].name; let q = null;
+        if (b === 'Hips' || (/Leg/.test(b) && b.startsWith(M))) { q = new THREE.Vector3().fromBufferAttribute(P, i); mesh.applyBoneTransform(i, q).applyMatrix4(mesh.matrixWorld); if (b === 'Hips' && (q.x - mid) * sg < 1) q = null; }
+        return pt[i] = q; };
+      for (let t = 0; t < nI; t += 3) {
+        const A = get(at(t)), C = A && get(at(t + 1)), E = C && get(at(t + 2)); if (!E) continue;
+        const n = Math.max(1, Math.min(12, Math.ceil(Math.max(A.distanceTo(C), C.distanceTo(E), E.distanceTo(A)) / 1.5)));
+        for (let x = 0; x <= n; x++) for (let y = 0; x + y <= n; y++) {
+          v.copy(A).multiplyScalar(x / n).addScaledVector(C, y / n).addScaledVector(E, (n - x - y) / n);
+          segs.forEach((g, w) => { const X = v.x - g.a.x, Y = v.y - g.a.y, Z = v.z - g.a.z, u = (X * g.d.x + Y * g.d.y + Z * g.d.z) / g.l * 12; if (u < 0 || u >= 12) return; const q = u | 0; front[w][q] = Math.max(front[w][q], X * g.f.x + Y * g.f.y + Z * g.f.z); });
+        }
+      }
+    }
+    const arm = LEN.Left.ua + LEN.Left.fa + fistCentre('LeftHand').distanceTo(wp(B.LeftHand));      // shoulder to the middle of the fist
+    window.Fig3D = { pose, render, tall, back, front, arm, leg: { th: LEN.Left.th, sn: LEN.Left.sn, an: BALL_Y - B.LeftFoot.userData.toe.y } };
     dispatchEvent(new Event('fig3d-ready'));
   };
   const loader = new GLTFLoader(), standard = () => loader.load(new URL('./athlete.glb', import.meta.url).href, g => setup(g, false), undefined, () => { /* model failed to load: the canvas mannequin stays */ });
