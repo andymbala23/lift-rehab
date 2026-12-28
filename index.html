@@ -235,11 +235,11 @@ main{padding-block:24px 48px;display:flex;flex-direction:column;gap:34px}
 .gap{display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px dashed #d3b577;min-height:200px;transform:rotate(1deg)}.gap b{font-size:20px}
 button.goal{width:100%;text-align:left;font:inherit}
 #dlg.full{width:100%;max-width:none;height:100%;height:100dvh;max-height:none;margin:0;border:0;background:#ffb400;color:#fff}
-.rev{position:relative;min-height:100%;display:flex;flex-direction:column;align-items:center;gap:16px;overflow:clip;padding:calc(24px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-inset-bottom))}.rev>*:not(.ry){position:relative}
+.rev{position:relative;min-height:100%;display:flex;flex-direction:column;align-items:center;gap:16px;overflow:clip;padding:calc(24px + env(safe-area-inset-top)) 0 0}.rev>*:not(.ry){position:relative}
 .rh{align-self:flex-start;background:#0a0a0a;color:#ffb400;font-size:42px;padding:10px 36px 7px 16px;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%)}
 .rev .pw{width:min(84vw,43dvh,400px);transform:rotate(-2.5deg)}.fresh .pw{animation:drop .55s .15s cubic-bezier(.3,1.5,.5,1) both}@keyframes drop{from{opacity:0;transform:rotate(14deg) scale(2)}}.fresh .rs,.fresh .rf{animation:rise .4s .6s both}@keyframes rise{from{opacity:0;transform:translateY(24px)}}
 .rs{align-self:stretch;background:#0a0a0a;padding:14px 16px;font-size:16px;display:flex;flex-direction:column;gap:8px;margin-top:auto}.rl1{text-wrap:balance;font-size:20px;font-weight:600;line-height:1.3}.rq{color:#ffd980}.rs ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.rs li{display:grid;grid-template-columns:auto auto 1fr;gap:10px;align-items:center;font-size:15px}.rs li .dot{width:16px;height:11px;transform:skewX(-24deg)}.rs li span{text-align:right;color:#c9c9c9}
-.rf{align-self:stretch;display:flex;gap:10px;padding:0 16px}.rev>.rf{position:sticky;bottom:calc(14px + env(safe-area-inset-bottom))}.rf .btn:focus-visible{outline-color:#0a0a0a}.rf .btn{flex:1;background:#fff;color:#0a0a0a;border-color:#fff;padding:0 10px}.rf .btn.alt{background:#0a0a0a;color:#fff;border-color:#0a0a0a}
+.rev>.rf{position:sticky;bottom:0;align-self:stretch;display:flex;gap:8px;margin-top:-16px;background:#0a0a0a;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}.rf .btn:focus-visible{outline-color:#ffb400}.rf .btn{flex:1 1 auto;background:#0a0a0a;color:#fff;border-color:#8a8a8a;padding:0 10px;white-space:nowrap}.rf .btn.main{background:#fff;color:#0a0a0a;border-color:#fff}
 
 .prog{display:flex;flex-direction:column;gap:6px}
 .prog svg{width:100%;height:auto;display:block;overflow:visible}
@@ -1318,7 +1318,7 @@ function snap(id) {
 function paintPics(root) {
   root.querySelectorAll("[data-pic]").forEach(el => {
     const w = el.dataset.pic, x = el.dataset.px, k = w === "next" ? "next:" + x : w;
-    const put = u => { if (el.isConnected && !el.querySelector("img")) el.innerHTML = `<img src="${u}" alt="">`; };
+    const put = u => { if (el.isConnected && !el.querySelector("img")) { el.innerHTML = `<img src="${u}" alt="">`; if ($("dlg").contains(el) && D?.mode === "poster") prepShot(st.p.find(v => v.w === D.w)); } };
     if (pics[k]) { put(pics[k]); return; }
     (w === "next" ? Promise.resolve() : artDb(s => s.get("p2:" + w)).catch(() => {})).then(u => {
       if (u) { pics[k] = u; put(u); return; }
@@ -1326,6 +1326,45 @@ function paintPics(root) {
       pics[k] = snap(x); put(pics[k]); if (w !== "next") artDb(s => { s.delete("p:" + w); return s.put(pics[k], "p2:" + w); }).catch(() => {});
     }).catch(() => {});
   });
+}
+// Sharing: the poster as a picture plus a short message. Made ahead of the tap, because iPhones only open the share menu right after one.
+// Only what's printed on the poster goes out, never your notes.
+let shot = null;
+const shareText = q => { const w = q.w === weekDays(0)[0] ? "this week" : q.w === weekDays(-1)[0] ? "last week" : "the week of " + short(q.w), k = q.n.length;
+  return `Finished ${k === 1 ? "my workout" : `all ${k} workouts`} ${w}: ${q.s} sets, ${q.m} minutes. My bounty: ${bounty(q).toLocaleString()}. ${q.t === "Leg day survivor" ? "I survived leg day" : `New title: ${q.t}`} 😤`; };
+function prepShot(q) { if (!q) return; const me = shot = { w: q.w, file: null }; me.p = posterShot(q).then(f => { me.file = f; return f; }); me.p.catch(() => {}); }
+async function posterShot(q) {
+  await document.fonts?.ready; const src = pics[q.w]; let img = null; if (src) { img = new Image(); img.src = src; await img.decode(); }
+  const W = 360, H = 480, S = 3, PW = 284, c = document.createElement("canvas"), g = c.getContext("2d"), box = document.createElement("div"); c.width = W * S; c.height = H * S; g.scale(S, S);
+  box.style.cssText = `position:fixed;left:-999px;top:0;width:${PW}px;container-type:inline-size`; box.setAttribute("aria-hidden", "true"); box.innerHTML = posterHtml(q); document.body.append(box);      // laid out by the browser, then copied onto the canvas
+  try {
+    const po = box.firstElementChild, o = po.getBoundingClientRect(), at = r => [r.left - o.left, r.top - o.top, r.width, r.height], ph = o.height;
+    g.fillStyle = "#ffb400"; g.fillRect(0, 0, W, H); g.save(); g.scale(W / 400, H / 300); g.fillStyle = "#0a0a0a"; g.fill(new Path2D(rays(400, 300, 33, 0.42))); g.restore();
+    g.translate(W / 2, H / 2); g.rotate(-2.5 * Math.PI / 180); g.translate(-PW / 2, -ph / 2);
+    g.save(); g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = 18 * S; g.shadowOffsetY = 6 * S; g.fillStyle = "#d3b577"; g.fillRect(0, 0, PW, ph); g.restore();
+    g.save(); g.beginPath(); g.rect(0, 0, PW, ph); g.clip(); g.translate(PW / 2, ph * 0.45); g.scale(PW / 2 * Math.SQRT2, ph * 0.55 * Math.SQRT2);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0.4, "#f3e2b8"); gr.addColorStop(1, "#d3b577"); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
+    const pic = po.querySelector(".pic"), [x, y, w, h] = at(pic.getBoundingClientRect()), b = parseFloat(getComputedStyle(pic).borderTopWidth), ink = "#3b2413";
+    g.fillStyle = ink; g.fillRect(x, y, w, h); g.fillStyle = pic.style.background; g.fillRect(x + b, y + b, w - 2 * b, h - 2 * b); g.fillStyle = ink;
+    if (img) g.drawImage(img, x + b, y + b, w - 2 * b, h - 2 * b);
+    po.querySelectorAll("svg").forEach(v => { if (img && pic.contains(v)) return; const [l, t, vw, vh] = at(v.getBoundingClientRect()), n = v.viewBox.baseVal.width, k = Math.min(vw, vh) / n; g.save(); g.translate(l + (vw - n * k) / 2, t + (vh - n * k) / 2); g.scale(k, k); g.fill(new Path2D(v.firstElementChild.getAttribute("d"))); g.restore(); });
+    const tw = document.createTreeWalker(po, NodeFilter.SHOW_TEXT); while (tw.nextNode()) {
+      const n = tw.currentNode, cs = getComputedStyle(n.parentElement), rg = document.createRange(); rg.selectNodeContents(n); const [l, t, dw, dh] = at(rg.getBoundingClientRect()), str = cs.textTransform === "uppercase" ? n.data.toUpperCase() : n.data; if (!dw) continue;
+      g.font = `${cs.fontWeight} ${parseFloat(cs.fontStretch) < 90 ? "extra-condensed " : ""}${cs.fontSize} ${cs.fontFamily}`; const mt = g.measureText(str), A = mt.fontBoundingBoxAscent ?? dh * 0.8, B = mt.fontBoundingBoxDescent ?? dh * 0.2;
+      g.save(); g.translate(l, t + (dh - A - B) / 2 + A); g.scale(dw / mt.width, 1); g.fillText(str, 0, 0); g.restore();
+    }
+  } finally { box.remove(); }
+  const blob = await new Promise(k => c.toBlob(k, "image/jpeg", 0.92)); return new File([blob], q.t.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".jpg", { type: "image/jpeg" });
+}
+async function sharePoster() {
+  const q = st.p.find(v => v.w === D.w); if (!q) return;
+  if (!pics[q.w] && !window.Fig3D && Date.now() - D.at < 8000) { toast("The athlete is still loading"); return; }
+  if (!shot || shot.w !== q.w) prepShot(q);
+  let f = shot.file; try { f = f || await shot.p; } catch (e) { shot = null; toast("Couldn't make the picture. Try again"); return; }
+  const data = { files: [f], text: shareText(q) };
+  if (navigator.canShare?.(data)) try { await navigator.share(data); return; } catch (e) { if (e.name === "AbortError") return; if (e.name === "NotAllowedError") { toast("Tap Share once more"); return; } }
+  download(f, f.type, f.name); let ok = false; try { await navigator.clipboard.writeText(data.text); ok = true; } catch (e) {}
+  toast(ok ? "Picture saved. The message is copied, ready to paste" : "Picture saved");
 }
 // The poster on its own: the big reveal when you've just earned it, or tapped on the wall.
 function openPoster(q, fresh) {
@@ -1335,8 +1374,8 @@ function openPoster(q, fresh) {
     <h2 id="dlh" class="rh">${fresh ? "Week complete" : esc(span(q.w))}</h2><div class="pw">${posterHtml(q)}</div>
     <div class="rs"><p class="rl1">${q.t === "Leg day survivor" ? `Leg day: <b>done.</b> ${l[2]} of ${l[3]} sets.` : `${q.s} sets in ${q.m} minutes. <b>Star ${st.p.indexOf(q) + 1} is yours.</b>`}</p>${q.q ? `<p class="rq">You wrote: “${esc(q.q)}”</p>` : ""}
       ${fresh ? "" : `<ul>${q.n.map(v => `<li><i class="dot k-${v[0]}"></i><b>${SESS[v[0]].name}</b><span>${esc(short(v[1]))} · ${v[2]} of ${v[3]} sets · ${v[4]} min</span></li>`).join("")}</ul>${big.length ? `<p class="rb1">Best lifts: ${big.map(v => `${esc(EX[v[0]].name)} ${esc(fmtW(v[1], v[2]))}`).join(", ")}</p>` : ""}`}</div>
-    <div class="rf">${fresh ? `<button type="button" class="btn" data-dl="pin" autofocus>Pin it to the wall</button>` : `<button type="button" class="btn alt" data-dl="again">Retake picture</button><button type="button" class="btn" data-dl="cancel" autofocus>Close</button>`}</div></div>`;
-  d.showModal(); d.scrollTop = 0; paintPics(d);
+    <div class="rf">${fresh ? `<button type="button" class="btn" data-dl="share">Share</button><button type="button" class="btn main" data-dl="pin" autofocus>Pin it to the wall</button>` : `<button type="button" class="btn main" data-dl="share">Share</button><button type="button" class="btn" data-dl="again">Retake</button><button type="button" class="btn" data-dl="cancel" autofocus>Close</button>`}</div></div>`;
+  d.showModal(); d.scrollTop = 0; D.at = Date.now(); prepShot(q); paintPics(d);
   if (fresh) try { navigator.vibrate?.([60, 60, 160]); } catch (e) {}
 }
 function reveal() {      // after the session splash, on Home
@@ -2137,7 +2176,8 @@ function dlgClick(t) {
   if (sc && t.dataset.v !== undefined) { const k = sc.dataset.k, v = +t.dataset.v; D[k] = D[k] === v ? null : v; sc.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", D[k] === +b.dataset.v)); return; }
   const a = t.dataset.dl; if (!a) return;
   if (a === "pin") { $("dlg").close(); location.hash = "#wall"; return; }
-  if (a === "again") { const w = D.w, el = $("dlg").querySelector("[data-pic]"); if (!window.Fig3D) { toast("The athlete is still loading"); return; } delete pics[w]; artDb(s => s.delete("p2:" + w)).catch(() => {}).then(() => { el.innerHTML = ""; paintPics($("dlg")); render(); }); return; }
+  if (a === "share") { sharePoster(); return; }
+  if (a === "again") { const w = D.w, el = $("dlg").querySelector("[data-pic]"); if (!window.Fig3D) { toast("The athlete is still loading"); return; } delete pics[w]; shot = null; artDb(s => s.delete("p2:" + w)).catch(() => {}).then(() => { el.innerHTML = ""; paintPics($("dlg")); render(); }); return; }
   if (a === "take") { takeImport(); return; }
   if (a === "chk") { openImport($("cpt").value); return; }
   if (a === "hid") { openImport(D.text, true); return; }
@@ -2332,7 +2372,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=36"></script>
+<script type="module" src="fig3d.js?v=37"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
