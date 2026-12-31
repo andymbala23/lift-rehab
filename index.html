@@ -258,6 +258,7 @@ button.goal{width:100%;text-align:left;font:inherit}
 .co li{font-size:16px;line-height:1.45;font-weight:500}
 .rv{--acc:var(--ink)}
 .co h3{font-size:22px}
+.ask{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#ffb400;color:#0a0a0a;padding:16px 18px;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}.ask b{display:block;font-size:34px;font-weight:900;font-stretch:62%;line-height:.95;text-transform:uppercase}.ask small{display:block;font-size:15px;font-weight:600;line-height:1.35;margin-top:6px}.ask i{font-style:normal;font-size:34px;font-weight:900;padding-right:12px}.ask:focus-visible{outline:4px solid var(--ink);outline-offset:-8px}
 /* Senpai: a manga speech bubble under the athlete, and a small card on Home */
 .bub{position:relative;background:#fff;color:#0a0a0a;padding:14px 16px;margin-top:24px;display:flex;flex-direction:column;gap:6px}
 .bub:before{content:"";position:absolute;left:44px;top:-28px;width:42px;height:29px;background:inherit;clip-path:polygon(0 100%,100% 100%,78% 0)}
@@ -1912,6 +1913,29 @@ function senpaiCard() {
   const o = unread() ? nowReview() : null, x = o ? null : newest(x => x.d >= daysAgo(6)), t = o ? o.sum : x && coach(x)[0]?.t; if (!t) return "";
   return `<a class="sp" href="#senpai"><span class="spk">${glyph("senpai")}</span><span class="sx"><small>${o ? `Your week, ${esc(revSpan(o))} <span class="tag">New</span>` : `Senpai · ${esc(nameOf(x))}, ${esc(day(x.d))}`}</small><b>${esc(t)}</b></span><i aria-hidden="true">›</i></a>`;
 }
+// The chat lives on a private Claude page that only its owner can open. It can't reach this phone, so the button copies your log as plain text, to paste there.
+const ASK = "https://claude.ai/artifact/2HnhUv8dbw8gZWkTnAYBnp";
+function senpaiLog() {
+  const wk = weekDays(0), L = [`SENPAI LOG v1 ${new Date().toISOString()}`, `Written on ${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}. Weeks run Monday to Sunday. Weights in ${st.u}.`], add = (...t) => L.push("", ...t);
+  const set = q => { const w = conv(num(q.w), q.u); return `${w == null ? "" : w + " x "}${q.r ?? "?"}`; }, runs = ts => ts.reduce((a, t) => { const z = a[a.length - 1]; if (z && z[0] === t) z[1]++; else a.push([t, 1]); return a; }, []).map(([t, n]) => n > 1 ? `${t} (${n} sets)` : t).join(", ");
+  const nx = left(wk), rn = rehabN();
+  add("THIS WEEK SO FAR", `Lifting days done: ${ORDER.filter(k => !nx.includes(k)).map(k => SESS[k].name).join(", ") || "none"}. Still to do: ${nx.map(k => SESS[k].name).join(", ") || "none"}. Up next in the app: ${SESS[upNext()].name}.`,
+    `Cardio: ${cardioMin(wk)} of ${st.cg} minutes. Rehab sessions: ${REHAB.map(k => `${SHORT[k].toLowerCase()} ${rn[k]}${st.rg[k] ? ` of ${st.rg[k]}` : ""}`).join(", ")}.`);
+  add("THE PLAN");
+  Object.keys(SESS).forEach(k => { L.push(`${SESS[k].name}, about ${SESS[k].min} minutes`); SESS[k].groups.forEach(g => L.push(`  ${g.t}: ${ITEMS[k].filter(it => it.g === g).map(it => `${EX[it.id].name} ${it.dose}${locked(it) ? " (locked for now)" : ""}`).join("; ")}`)); });
+  L.push(`Swaps the app offers: ${Object.keys(ALT).map(id => `${EX[id].name} or ${EX[ALT[id].id].name} (using ${EX[idNow(id)].name})`).join("; ")}.`);
+  const xs = st.h.filter(x => x.d >= daysAgo(27) && x.d <= today()).sort(byTime);
+  add("LAST 4 WEEKS, newest first");
+  xs.forEach(x => {
+    L.push([`${x.d} ${nameOf(x)}`, x.total ? `${x.done} of ${x.total} sets` : "", x.min ? `${x.min} min` : "", ...cardioTxt(x), x.rpe != null ? `effort ${x.rpe}/10` : "", ...painTxt(x).map(t => t.toLowerCase()), x.am === "worse" ? `next morning: ${worseTxt(x)}` : x.am === "ok" ? "next morning: fine" : ""].filter(Boolean).join(", "));
+    const ex = (x.ex || []).filter(e => EX[e.id] && ITEMS[x.s]?.some(it => it.load && idsOf(it).includes(e.id))); if (ex.length) L.push("  " + ex.map(e => `${EX[e.id].name}: ${runs(setsOf(e).map(set))}`).join("; "));
+    if (x.note) L.push(`  My note: "${String(x.note).replace(/\s+/g, " ").trim()}"`);
+  });
+  const best = {}; st.h.forEach(x => (x.ex || []).forEach(e => { const v = EX[e.id] ? top({ sets: setsOf(e) }) : null; if (v != null && !(best[e.id]?.[0] >= v)) best[e.id] = [v, x.d]; }));
+  if (Object.keys(best).length) add("HEAVIEST WEIGHT EVER LOGGED", Object.entries(best).map(([id, [v, d]]) => `${EX[id].name} ${v} (${d})`).join("; "));
+  const o = nowReview(); if (o) add(`SENPAI'S REVIEW OF ${revSpan(o)}`, o.sum, ...REV.flatMap(([k, t]) => o[k].map(v => `${t}: ${v}`)));
+  return L.join("\n");
+}
 // The Senpai tab: the athlete says the headline, and the details are below.
 function renderSenpai() {
   const o = nowReview(), xs = [x => ORDER.includes(x.s), isRehab, x => x.s === "cardio"].map(f => newest(x => f(x) && x.d >= daysAgo(13))).filter(x => x && coach(x).length).sort(byTime), x = xs[0];
@@ -1919,7 +1943,7 @@ function renderSenpai() {
   bar("Senpai", false, ""); segs(null); paint(x && KAN[kind(x)] ? kind(x) : upNext());
   const lead = x && (x.ex || []).map(e => e.id).find(id => EX[id] && EX[id].cat !== "Shoulder" && EX[id].cat !== "Stretch"); setStage(x && x.s === "cardio" ? topCardio()?.move || "run" : lead || ITEMS[x && SESS[x.s] ? x.s : upNext()][0].id);
   $("info").innerHTML = `<div class="bub"><small>${o ? `Your week, ${esc(revSpan(o))}` : "Senpai"}</small><p>${esc(o ? o.sum : x ? coach(x)[0].t : "Log a workout and I'll tell you what I see.")}</p></div>`;
-  $("body").innerHTML = (o ? REV.filter(([k]) => o[k].length).map(([k, t]) => `<section class="co rv"><h2>${t}</h2>${coachList(o[k].map(t => ({ t, w: k === "watch" })))}</section>`).join("") : "")
+  $("body").innerHTML = `<a class="ask" id="ask" href="${ASK}" target="_blank" rel="noopener"><span><b>Ask Senpai</b><small>Opens the chat and copies your latest log. Paste it there so Senpai is up to date.</small></span><i aria-hidden="true">›</i></a>` + (o ? REV.filter(([k]) => o[k].length).map(([k, t]) => `<section class="co rv"><h2>${t}</h2>${coachList(o[k].map(t => ({ t, w: k === "watch" })))}</section>`).join("") : "")
     + (xs.length ? `<section class="days"><div class="sh"><h2>Latest workouts</h2></div>${xs.map(x => `<div class="co" data-c="${kind(x)}"><div class="sh"><h3>${esc(nameOf(x))}</h3><span>${esc(day(x.d))}</span></div>${coachList(coach(x))}</div>`).join("")}</section>` : "")
     + `<p class="rule">${auto.key ? "A new weekly review comes on Sunday night. It's written by Claude from your log. " : ""}Workout comments are worked out on this phone. None of this is medical advice.</p>`;
 }
@@ -2357,6 +2381,7 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("submit", ev => { if (ev.target.id === "ghf") { ev.preventDefault(); connectBox(); } });
 addEventListener("hashchange", route);
+$("body").addEventListener("click", e => { if (e.target.closest("#ask")) copyText(senpaiLog(), "Log copied. Paste it in the chat"); });      // the link still opens
 $("dlg").addEventListener("close", () => { $("dlg").className = ""; const q = D && D.mode === "poster" && st.p.find(v => v.w === D.w); if (q && !q.seen) { q.seen = 1; save(); } });
 let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => paintThumbs($("body")), 200); });
 
@@ -2372,7 +2397,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
 <script>
 </script>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
-<script type="module" src="fig3d.js?v=37"></script>
+<script type="module" src="fig3d.js?v=38"></script>
 <script>
 // Auto-update: check for a new version on open and whenever the app comes back to the screen.
 // A new version takes over straight away; the page reloads once, but not mid-workout.
